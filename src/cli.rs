@@ -34,7 +34,11 @@ use crate::profile::{self, Logs, NetworkMode, ProfileName, Scope};
 
 /// Аргументы командной строки nook.
 #[derive(Debug, Parser)]
-#[command(name = "nook", version, about = "Безопасный запуск Podman-контейнеров из профилей")]
+#[command(
+    name = "nook",
+    version,
+    about = "Безопасный запуск Podman-контейнеров из профилей"
+)]
 struct Cli {
     /// Подкоманда.
     #[command(subcommand)]
@@ -88,11 +92,9 @@ pub fn run() -> ExitCode {
 /// Не принимает произвольный путь от пользователя: это не позволяет подменить
 /// область доверия и обойти ограничения локального профиля.
 fn show(profile_name: &str) -> Result<()> {
-    let name = ProfileName::try_from(profile_name.to_owned()).map_err(|reason| {
-        Error::Profile {
-            what: profile_name.to_owned(),
-            reason,
-        }
+    let name = ProfileName::try_from(profile_name.to_owned()).map_err(|reason| Error::Profile {
+        what: profile_name.to_owned(),
+        reason,
     })?;
     let path = profile::profiles_dir()?.join(format!("{}.toml", name.as_str()));
     let profile = profile::load(&path, Scope::Global)?;
@@ -108,9 +110,7 @@ fn show(profile_name: &str) -> Result<()> {
         eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
     }
     if profile.detach && profile.logs == Logs::None {
-        eprintln!(
-            "предупреждение: detach вместе с logs = \"none\" не сохраняет вывод контейнера"
-        );
+        eprintln!("предупреждение: detach вместе с logs = \"none\" не сохраняет вывод контейнера");
     }
     Ok(())
 }
