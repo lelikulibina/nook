@@ -324,3 +324,57 @@ fn display_argument(argument: &OsStr) -> String {
         None => format!("{argument:?}"),
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+
+    use super::{Cli, Commands};
+    use clap::Parser;
+    use std::path::PathBuf;
+
+    #[test]
+    fn run_without_profile_selects_local_project_profile() {
+        let cli = Cli::try_parse_from(["nook", "run"]).unwrap();
+        let Commands::Run { profile, command } = cli.command else {
+            panic!("ожидалась подкоманда run");
+        };
+
+        assert_eq!(profile, None);
+        assert!(command.is_empty());
+    }
+
+    #[test]
+    fn run_captures_every_argument_after_double_dash() {
+        let cli = Cli::try_parse_from([
+            "nook",
+            "run",
+            "demo",
+            "--",
+            "sh",
+            "-c",
+            "printf hello",
+        ])
+        .unwrap();
+        let Commands::Run { profile, command } = cli.command else {
+            panic!("ожидалась подкоманда run");
+        };
+
+        assert_eq!(profile.as_deref(), Some("demo"));
+        assert_eq!(
+            command,
+            vec!["sh".to_owned(), "-c".to_owned(), "printf hello".to_owned()]
+        );
+    }
+
+    #[test]
+    fn trust_requires_a_path_argument() {
+        let cli = Cli::try_parse_from(["nook", "trust", ".nook.toml"]).unwrap();
+        let Commands::Trust { path } = cli.command else {
+            panic!("ожидалась подкоманда trust");
+        };
+
+        assert_eq!(path, PathBuf::from(".nook.toml"));
+    }
+}

@@ -317,8 +317,14 @@ impl TrustStore {
                 Error::io("не удалось захватить блокировку хранилища доверия", error)
             }
         })?;
-        file.sync_all()
-            .map_err(|e| Error::io("не удалось синхронизировать lock-файл доверия", e))?;
+        if let Err(error) = file.sync_all() {
+            drop(file);
+            drop(fs::remove_file(&lock_path));
+            return Err(Error::io(
+                "не удалось синхронизировать lock-файл доверия",
+                error,
+            ));
+        }
         Ok(LockGuard { path: lock_path })
     }
 }
