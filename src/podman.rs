@@ -145,7 +145,7 @@ pub fn run_capture(program: &Path, args: &[&str]) -> Result<String> {
 ///
 /// # Errors
 ///
-/// Возвращает Error::Tool только если процесс не удалось запустить.
+/// Возвращает `Error::Tool` только если процесс не удалось запустить.
 /// Ненулевой код выхода, stdout и stderr остаются в Output для вызывающего кода.
 pub fn run_output(program: &Path, args: &[OsString]) -> Result<Output> {
     let name = program.display().to_string();

@@ -110,7 +110,7 @@ pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
             let args = command::build_run_args(profile, roots)?;
             if profile.detach {
                 let output = podman::run_output(&podman, &args)?;
-                print_success_output(&podman, output)?;
+                print_success_output(&podman, &output)?;
                 Ok(())
             } else {
                 Err(podman::exec_replace(&podman, &args))
@@ -339,7 +339,7 @@ fn ensure_success(program: &Path, output: &std::process::Output) -> Result<()> {
 }
 
 /// Печатает stdout успешной команды, обычно идентификатор созданного контейнера.
-fn print_success_output(program: &Path, output: std::process::Output) -> Result<()> {
+fn print_success_output(program: &Path, output: &std::process::Output) -> Result<()> {
     ensure_success(program, &output)?;
     print!("{}", String::from_utf8_lossy(&output.stdout));
     Ok(())
