@@ -130,6 +130,10 @@ fn detached_persistent_run_is_idempotent_when_container_is_already_running() {
 
     lifecycle::run(&profile, &source, &roots).unwrap();
     lifecycle::run(&profile, &source, &roots).unwrap();
+    let override_command = vec!["true".to_owned()];
+    assert!(
+        lifecycle::run_with_command(&profile, &source, &roots, Some(&override_command)).is_err()
+    );
 
     let changed_source = format!("{source}\\n# changed after creation");
     assert!(lifecycle::run(&profile, &changed_source, &roots).is_err());
@@ -149,7 +153,8 @@ fn detached_session_container_is_removed_after_its_command_exits() {
     let (roots, directory) = roots("session-auto-remove");
     let podman = podman_binary();
 
-    lifecycle::run(&profile, &source, &roots).unwrap();
+    let override_command = vec!["true".to_owned()];
+    lifecycle::run_with_command(&profile, &source, &roots, Some(&override_command)).unwrap();
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
