@@ -27,7 +27,7 @@ fn persistent_profile(detach: bool) -> nook::profile::Profile {
     let detach = if detach { "true" } else { "false" };
     let text = format!(
         "name = \"persistent-app\"\n\
-         image = \"alpine:3\"\n\
+         image = \"persistent-app\"\n\
          runtime = \"crun\"\n\
          mode = \"persistent\"\n\
          detach = {detach}\n\
