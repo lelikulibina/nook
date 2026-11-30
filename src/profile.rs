@@ -410,6 +410,25 @@ pub fn parse(text: &str, scope: Scope) -> Result<Profile> {
 /// [`Error::Io`], если файл не прочитан, и [`Error::Profile`] при ошибках
 /// разбора, проверки схемы или прав.
 pub fn load(path: &Path, scope: Scope) -> Result<Profile> {
+    load_with_source(path, scope).map(|(profile, _)| profile)
+}
+
+/// Читает профиль и возвращает тот же исходный текст, который был проверен.
+///
+/// Нужен жизненному циклу persistent-контейнера: хэш метки должен относиться
+/// к тем самым байтам, из которых построена конфигурация, иначе изменение файла
+/// между двумя чтениями создаст ложное соответствие.
+///
+/// # Errors
+///
+/// Те же ошибки, что и у load: чтение, права доступа, разбор и проверка схемы.
+///
+/// # Security
+///
+/// Для глобального профиля выполняются те же проверки владельца и прав, что и
+/// в load. Исходный текст возвращается без нормализации, поэтому хэш
+/// отражает точное содержимое файла, включая комментарии и пробелы.
+pub fn load_with_source(path: &Path, scope: Scope) -> Result<(Profile, String)> {
     let what = path.display().to_string();
     if scope == Scope::Global {
         check_not_writable_by_others(path).map_err(|reason| Error::profile(&what, reason))?;
@@ -419,10 +438,11 @@ pub fn load(path: &Path, scope: Scope) -> Result<Profile> {
     }
     let text = fs::read_to_string(path)
         .map_err(|e| Error::io(format!("не удалось прочитать профиль {what}"), e))?;
-    parse(&text, scope).map_err(|e| match e {
+    let profile = parse(&text, scope).map_err(|e| match e {
         Error::Profile { reason, .. } => Error::profile(&what, reason),
         other => other,
-    })
+    })?;
+    Ok((profile, text))
 }
 
 /// Каталог глобальных профилей: `~/.config/nook/profiles`.

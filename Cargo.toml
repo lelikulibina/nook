@@ -18,7 +18,7 @@ path = "src/main.rs"
 # Зависимости добавляются в той фазе, которой они нужны (см. docs/PROGRESS.md):
 #   фаза 1: serde (derive), toml
 #   фаза 2/3: clap (derive)
-#   фаза 5: sha2
+#   фаза 4/5: sha2 (хэш конфигурации persistent и доверие к локальным профилям)
 # Остальное (ошибки, версии, домашний каталог, временные каталоги в тестах)
 # делается средствами std, см. docs/open-questions.md, раздел «Решения».
 
@@ -34,6 +34,7 @@ panic = "deny"
 indexing_slicing = "deny"
 
 [dependencies]
-serde = { version = "1.0.229", features = ["derive"] }
-toml = "1.2.3"
 clap = { version = "4.6.7", default-features = false, features = ["derive", "std", "help", "usage"] }
+serde = { version = "1.0.229", features = ["derive"] }
+sha2 = { version = "0.10.9", default-features = false, features = ["std"] }
+toml = "1.2.3"
