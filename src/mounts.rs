@@ -171,20 +171,19 @@ impl Roots {
 /// Разделители двоеточие и запятая в host path отклоняются, чтобы путь не мог
 /// изменить структуру аргумента --volume.
 ///
-/// Bind всегда получает nosuid,nodev и ro/rw согласно профилю. SELinux relabel
+/// Bind всегда получает nosuid,nodev и ro/rw согласно профилю. `SELinux` relabel
 /// по умолчанию не меняет метки; shared/private преобразуются в z/Z. Tmpfs
 /// получает nosuid,nodev,noexec, а exec=true снимает только noexec.
 ///
 /// # Errors
 ///
-/// Error::Mount, если источник не существует, выходит за разрешённые пределы,
+/// `Error::Mount`, если источник не существует, выходит за разрешённые пределы,
 /// попадает в deny-list или содержит разделитель синтаксиса --volume.
 ///
 /// # Security
 ///
 /// Не заменять --volume на --mount type=bind без пересмотра noexec: отсутствие
 /// этой опции ослабляет политику запуска исполняемых файлов с host bind mounts.
-#[must_use]
 pub fn build_args(mounts: &[Mount], tmpfs: &[Tmpfs], roots: &Roots) -> Result<Vec<OsString>> {
     let mut args = Vec::new();
 
