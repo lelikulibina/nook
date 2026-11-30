@@ -325,7 +325,6 @@ fn display_argument(argument: &OsStr) -> String {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
