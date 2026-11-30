@@ -28,9 +28,9 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 use crate::command;
-use crate::lifecycle;
 use crate::doctor::{self, Requirements};
 use crate::error::{Error, Result};
+use crate::lifecycle;
 use crate::mounts::Roots;
 use crate::profile::{self, LifeMode, Logs, NetworkMode, Profile, ProfileName, Scope};
 
