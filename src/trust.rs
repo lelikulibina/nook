@@ -403,17 +403,24 @@ fn valid_hash(hash: &str) -> bool {
 
 /// Проверяет обычный файл профиля и возвращает его канонический путь.
 fn canonical_profile_path(path: &Path) -> Result<PathBuf> {
-    let metadata = fs::symlink_metadata(path)
-        .map_err(|e| Error::io(format!("не удалось проверить профиль {}", path.display()), e))?;
+    let metadata = fs::symlink_metadata(path).map_err(|e| {
+        Error::io(
+            format!("не удалось проверить профиль {}", path.display()),
+            e,
+        )
+    })?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err(Error::profile(
             path.display().to_string(),
             "локальный профиль должен быть обычным файлом, не symlink",
         ));
     }
-    let canonical = path
-        .canonicalize()
-        .map_err(|e| Error::io(format!("не удалось канонизировать профиль {}", path.display()), e))?;
+    let canonical = path.canonicalize().map_err(|e| {
+        Error::io(
+            format!("не удалось канонизировать профиль {}", path.display()),
+            e,
+        )
+    })?;
     if canonical.file_name().and_then(|name| name.to_str()) != Some(".nook.toml") {
         return Err(Error::profile(
             canonical.display().to_string(),
@@ -439,9 +446,9 @@ fn default_directory(create: bool) -> Result<Option<PathBuf>> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound && create => {
                 let mut builder = DirBuilder::new();
                 builder.mode(0o700);
-                builder
-                    .create(&directory)
-                    .map_err(|e| Error::io(format!("не удалось создать {}", directory.display()), e))?;
+                builder.create(&directory).map_err(|e| {
+                    Error::io(format!("не удалось создать {}", directory.display()), e)
+                })?;
                 validate_directory(&directory, uid, index == 2)?;
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -462,18 +469,28 @@ fn default_directory(create: bool) -> Result<Option<PathBuf>> {
 
 /// Проверяет владельца, тип и режим каталога.
 fn validate_directory(path: &Path, uid: u32, private: bool) -> Result<()> {
-    let metadata = fs::symlink_metadata(path)
-        .map_err(|e| Error::io(format!("не удалось проверить каталог {}", path.display()), e))?;
+    let metadata = fs::symlink_metadata(path).map_err(|e| {
+        Error::io(
+            format!("не удалось проверить каталог {}", path.display()),
+            e,
+        )
+    })?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err(Error::tool(
             "nook trust",
-            format!("{} должен быть обычным каталогом, не symlink", path.display()),
+            format!(
+                "{} должен быть обычным каталогом, не symlink",
+                path.display()
+            ),
         ));
     }
     if metadata.uid() != uid || metadata.permissions().mode() & 0o022 != 0 {
         return Err(Error::tool(
             "nook trust",
-            format!("{} должен принадлежать текущему пользователю и не быть доступен на запись другим", path.display()),
+            format!(
+                "{} должен принадлежать текущему пользователю и не быть доступен на запись другим",
+                path.display()
+            ),
         ));
     }
     if private && metadata.permissions().mode() & 0o077 != 0 {
@@ -485,7 +502,10 @@ fn validate_directory(path: &Path, uid: u32, private: bool) -> Result<()> {
     if metadata.permissions().mode() & 0o300 != 0o300 {
         return Err(Error::tool(
             "nook trust",
-            format!("{} должен быть доступен владельцу на чтение/запись/поиск", path.display()),
+            format!(
+                "{} должен быть доступен владельцу на чтение/запись/поиск",
+                path.display()
+            ),
         ));
     }
     Ok(())

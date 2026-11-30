@@ -17,10 +17,7 @@ use std::path::PathBuf;
 use nook::trust::{TrustOutcome, TrustStatus, TrustStore};
 
 fn temporary_directory(name: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!(
-        "nook-trust-{}-{name}",
-        std::process::id()
-    ));
+    let path = std::env::temp_dir().join(format!("nook-trust-{}-{name}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
