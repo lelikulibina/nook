@@ -57,7 +57,7 @@ fn defaults_are_safe() {
     assert_eq!(p.network.mode, NetworkMode::None);
     assert!(p.interactive);
     assert_eq!(p.workdir, None);
-    assert!(p.security.cap_drop.is_empty());
+    assert_eq!(p.security.cap_drop, Vec::<String>::new());
     assert_eq!(p.security.cap_add, Vec::<String>::new());
     assert!(p.security.no_new_privileges);
     assert_eq!(p.security.userns, "keep-id");
@@ -68,11 +68,11 @@ fn defaults_are_safe() {
 fn parses_workdir_as_an_absolute_normalized_path() {
     let p = profile::parse(&minimal("workdir = \"/workspace/project\"\n"), Scope::Local).unwrap();
     assert_eq!(
-        p.workdir.as_ref().map(|path| path.as_str()),
+        p.workdir.as_ref().map(profile::WorkdirPath::as_str),
         Some("/workspace/project")
     );
     let root = profile::parse(&minimal("workdir = \"/\"\n"), Scope::Local).unwrap();
-    assert_eq!(root.workdir.as_ref().map(|path| path.as_str()), Some("/"));
+    assert_eq!(root.workdir.as_ref().map(profile::WorkdirPath::as_str), Some("/"));
 }
 
 #[test]
