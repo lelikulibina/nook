@@ -37,10 +37,12 @@ fn network_none_is_explicitly_disabled() {
 
 #[test]
 fn pasta_keeps_host_gateway_unmapped_and_adds_dns_and_ports() {
-    let profile = profile_with(
-        "[network]\nmode = \"pasta\"\ndns = [\"9.9.9.9\"]\
-         ports = [\"127.0.0.1:8080:80\"]\n",
-    );
+    let profile = profile_with(concat!(
+        "[network]\n",
+        "mode = \"pasta\"\n",
+        "dns = [\"9.9.9.9\"]\n",
+        "ports = [\"127.0.0.1:8080:80\"]\n",
+    ));
     assert_eq!(
         args_as_strings(&network::build_args(&profile.network)),
         [
@@ -54,11 +56,14 @@ fn pasta_keeps_host_gateway_unmapped_and_adds_dns_and_ports() {
 
 #[test]
 fn bridge_joins_each_network_with_its_own_options() {
-    let profile = profile_with(
-        "[network]\nmode = \"bridge\"\n\
-         [[network.join]]\nname = \"build-net\"\naliases = [\"builder\"]\
-         ip = \"10.77.10.5\"\n",
-    );
+    let profile = profile_with(concat!(
+        "[network]\n",
+        "mode = \"bridge\"\n",
+        "[[network.join]]\n",
+        "name = \"build-net\"\n",
+        "aliases = [\"builder\"]\n",
+        "ip = \"10.77.10.5\"\n",
+    ));
     assert_eq!(
         args_as_strings(&network::build_args(&profile.network)),
         ["--network", "build-net:alias=builder,ip=10.77.10.5"]
