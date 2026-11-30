@@ -1,7 +1,143 @@
-//! Разбор командной строки и обработчики подкоманд (`run`, `show`, `list`, `stop`,
-//! `clean`, `reset`, `doctor`, `trust`).
+//! Разбор командной строки и обработчики пользовательских подкоманд.
 //!
-//! Что внутри: определения аргументов и тонкие обработчики, которые вызывают
-//! `lifecycle`, `doctor`, `trust`. Чего здесь быть не должно: бизнес-логики.
+//! Что внутри: определения clap-аргументов и тонкие обработчики show и doctor.
+//! Бизнес-логика остаётся в профильных модулях: здесь только связываются
+//! загрузка профиля, сборка argv и вывод результата.
 //!
-//! Статус: не реализовано (см. `docs/PROGRESS.md`, фаза 2/4).
+//! Чего здесь быть не должно: запуска Podman напрямую, проверок схемы профиля,
+//! разрешения путей или самостоятельной реализации жизненного цикла.
+//!
+//! # Инварианты безопасности
+//!
+//! * Имя глобального профиля проверяется как ProfileName до построения пути:
+//!   пользовательский аргумент не может содержать сегменты каталогов.
+//! * show только печатает команду. Она не запускает Podman и не меняет состояние.
+//! * doctor только читает состояние окружения.
+//! * Аргументы показываются через форматирование std::process::Command,
+//!   а не собираются в исполняемую shell-строку.
+//!
+//! # Объём
+//!
+//! На этом этапе доступны nook show <profile> и nook doctor. Команды запуска
+//! и управления контейнерами подключаются в фазе жизненного цикла после
+//! реализации lifecycle.
+
+use std::process::{Command as ProcessCommand, ExitCode};
+
+use clap::{Parser, Subcommand};
+
+use crate::command;
+use crate::doctor::{self, Requirements};
+use crate::error::{Error, Result};
+use crate::mounts::Roots;
+use crate::profile::{self, Logs, NetworkMode, ProfileName, Scope};
+
+/// Аргументы командной строки nook.
+#[derive(Debug, Parser)]
+#[command(name = "nook", version, about = "Безопасный запуск Podman-контейнеров из профилей")]
+struct Cli {
+    /// Подкоманда.
+    #[command(subcommand)]
+    command: Commands,
+}
+
+/// Поддерживаемые на текущем этапе подкоманды.
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// Показывает итоговую команду Podman без её выполнения.
+    Show {
+        /// Имя профиля из ~/.config/nook/profiles/<имя>.toml.
+        #[arg(value_name = "PROFILE")]
+        profile: String,
+    },
+    /// Проверяет наличие и базовую конфигурацию окружения.
+    Doctor,
+}
+
+/// Разбирает CLI и выполняет выбранную подкоманду.
+///
+/// Для ошибок show печатает понятное сообщение в stderr и возвращает код 1.
+/// Ошибки синтаксиса аргументов обрабатывает clap (код 2). Doctor возвращает
+/// ненулевой код, если хотя бы одна обязательная проверка завершилась провалом.
+///
+/// # Пример
+///
+/// Бинарная точка входа вызывает только nook::cli::run().
+#[must_use]
+pub fn run() -> ExitCode {
+    let cli = Cli::parse();
+    match cli.command {
+        Commands::Show { profile } => report(show(&profile)),
+        Commands::Doctor => run_doctor(),
+    }
+}
+
+/// Загружает глобальный профиль, собирает и печатает итоговый argv.
+///
+/// Файл профиля ищется только по проверенному имени в каталоге глобальных
+/// профилей. Поддержка локального .nook.toml намеренно отложена до этапа
+/// доверия к проектным профилям.
+///
+/// # Errors
+///
+/// Возвращает ошибку, если имя недопустимо, профиль недоступен или не прошёл
+/// проверку, либо не удалось безопасно разрешить host-пути монтирований.
+///
+/// # Security
+///
+/// Не принимает произвольный путь от пользователя: это не позволяет подменить
+/// область доверия и обойти ограничения локального профиля.
+fn show(profile_name: &str) -> Result<()> {
+    let name = ProfileName::try_from(profile_name.to_owned()).map_err(|reason| {
+        Error::Profile {
+            what: profile_name.to_owned(),
+            reason,
+        }
+    })?;
+    let path = profile::profiles_dir()?.join(format!("{}.toml", name.as_str()));
+    let profile = profile::load(&path, Scope::Global)?;
+    let roots = Roots::detect()?;
+    let args = command::build_run_args(&profile, &roots)?;
+
+    // Debug-форматтер Command заключает аргументы с пробелами в кавычки.
+    // Это исключительно диагностический вывод: shell здесь не вызывается.
+    let display = ProcessCommand::new("podman").args(args);
+    println!("{display:?}");
+
+    if profile.network.mode == NetworkMode::Host {
+        eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
+    }
+    if profile.detach && profile.logs == Logs::None {
+        eprintln!(
+            "предупреждение: detach вместе с logs = \"none\" не сохраняет вывод контейнера"
+        );
+    }
+    Ok(())
+}
+
+/// Выполняет проверки окружения и печатает построчный отчёт.
+///
+/// Код завершения 1 означает, что хотя бы одна обязательная проверка не прошла;
+/// предупреждения сами по себе не считаются ошибкой.
+fn run_doctor() -> ExitCode {
+    let checks = doctor::run_checks(&Requirements::default());
+    for check in &checks {
+        println!("{check}");
+    }
+    if doctor::has_failures(&checks) {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Печатает ошибку обработчика в stderr и преобразует её в код завершения.
+fn report(result: Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("nook: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -36,3 +36,4 @@ indexing_slicing = "deny"
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 toml = "1.2.3"
+clap = { version = "4.6.7", default-features = false, features = ["derive", "std", "help", "usage"] }
