@@ -135,7 +135,10 @@ fn mount_is_read_only_and_not_relabelled_by_default() {
 fn rejects_invalid_profiles() {
     let tmpfs = |size: &str, dst: &str| format!("[[tmpfs]]\ndst = \"{dst}\"\nsize = \"{size}\"\n");
     let cases: Vec<(String, &str)> = vec![
-        (minimal_with_top_level("detach = true\n"), "устаревшее поле detach"),
+        (
+            minimal_with_top_level("detach = true\n"),
+            "устаревшее поле detach",
+        ),
         // Схема и значения.
         (
             format!("bogus = 1\n{}", minimal("")),
