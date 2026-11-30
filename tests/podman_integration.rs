@@ -1,0 +1,87 @@
+//! Проверки сценариев жизненного цикла.
+//!
+//! Чистые проверки аргументов и хэширования выполняются в обычном CI.
+//! Сценарии, которым нужен rootless Podman или KVM, будут отмечены ignore.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use std::ffi::OsString;
+
+use nook::lifecycle::{build_create_args, profile_hash};
+use nook::mounts::Roots;
+use nook::profile::{self, Scope};
+
+fn args_as_strings(args: &[OsString]) -> Vec<String> {
+    args.iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
+}
+
+fn persistent_profile(detach: bool) -> nook::profile::Profile {
+    let detach = if detach { "true" } else { "false" };
+    let text = format!(
+        "name = \"persistent-app\"\n\
+         image = \"alpine:3\"\n\
+         runtime = \"crun\"\n\
+         mode = \"persistent\"\n\
+         detach = {detach}\n\
+         [resources]\n\
+         memory = \"1g\"\n"
+    );
+    profile::parse(&text, Scope::Global).unwrap()
+}
+
+fn roots(test_name: &str) -> (Roots, std::path::PathBuf) {
+    let root = std::env::temp_dir().join(format!(
+        "nook-lifecycle-{}-{test_name}",
+        std::process::id()
+    ));
+    let home = root.join("home");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let roots = Roots::new(&root, &home).unwrap();
+    (roots, root)
+}
+
+#[test]
+fn persistent_profile_hash_is_sha256_of_exact_source_bytes() {
+    assert_eq!(
+        profile_hash(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+#[test]
+fn persistent_create_args_replace_run_and_keep_interactive_flags() {
+    let profile = persistent_profile(false);
+    let (roots, directory) = roots("interactive-create");
+    let actual = args_as_strings(&build_create_args(&profile, &roots).unwrap());
+
+    assert_eq!(actual.first().map(String::as_str), Some("create"));
+    assert!(actual.contains(&"--interactive".to_owned()));
+    assert!(actual.contains(&"--tty".to_owned()));
+    assert!(!actual.contains(&"--rm".to_owned()));
+    assert!(!actual.contains(&"--detach".to_owned()));
+
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn detached_persistent_create_args_do_not_attach_or_detach_at_create_time() {
+    let profile = persistent_profile(true);
+    let (roots, directory) = roots("detached-create");
+    let actual = args_as_strings(&build_create_args(&profile, &roots).unwrap());
+
+    assert_eq!(actual.first().map(String::as_str), Some("create"));
+    assert!(!actual.contains(&"--interactive".to_owned()));
+    assert!(!actual.contains(&"--tty".to_owned()));
+    assert!(!actual.contains(&"--detach".to_owned()));
+    assert!(!actual.contains(&"--rm".to_owned()));
+
+    std::fs::remove_dir_all(directory).unwrap();
+}
