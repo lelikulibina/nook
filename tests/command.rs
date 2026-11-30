@@ -188,8 +188,17 @@ fn logs_none_and_noninteractive_mode_are_explicit_but_default_logs_are_not() {
 
 fn profile_with_runtime_and_network(runtime: &str, network: &str) -> nook::profile::Profile {
     let text = format!(
-        "name = \"app\"\nimage = \"alpine:3\"\nruntime = \"{runtime}\"\n\\
-         [resources]\nmemory = \"4g\"\n[network]\n{network}"
+        concat!(
+            "name = \"app\"\n",
+            "image = \"alpine:3\"\n",
+            "runtime = \"{}\"\n",
+            "[resources]\n",
+            "memory = \"4g\"\n",
+            "[network]\n",
+            "{}"
+        ),
+        runtime,
+        network,
     );
     profile::parse(&text, Scope::Global).unwrap()
 }
