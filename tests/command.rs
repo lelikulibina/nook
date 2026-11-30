@@ -238,4 +238,3 @@ fn krun_uses_passt_annotation_only_for_pasta_and_bridge_networks() {
 
     std::fs::remove_dir_all(root).unwrap();
 }
-
