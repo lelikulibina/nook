@@ -185,3 +185,57 @@ fn logs_none_and_noninteractive_mode_are_explicit_but_default_logs_are_not() {
     assert!(!actual.contains(&"--rm".to_owned()));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+fn profile_with_runtime_and_network(runtime: &str, network: &str) -> nook::profile::Profile {
+    let text = format!(
+        "name = \"app\"\\nimage = \"alpine:3\"\\nruntime = \"{runtime}\"\\n\\
+         [resources]\\nmemory = \"4g\"\\n[network]\\n{network}"
+    );
+    profile::parse(&text, Scope::Global).unwrap()
+}
+
+#[test]
+fn krun_uses_passt_annotation_only_for_pasta_and_bridge_networks() {
+    use nook::command::build_run_args;
+    use nook::mounts::Roots;
+
+    let root = std::env::temp_dir().join(format!("nook-runtime-network-{}", std::process::id()));
+    let work = root.join("work");
+    let home = root.join("home");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let roots = Roots::new(&work, &home).unwrap();
+
+    let cases = [
+        ("crun", "mode = \"none\"\\n", false),
+        ("crun", "mode = \"pasta\"\\n", false),
+        (
+            "crun",
+            "mode = \"bridge\"\\n[[network.join]]\\nname = \"test-net\"\\n",
+            false,
+        ),
+        ("crun", "mode = \"host\"\\n", false),
+        ("krun", "mode = \"none\"\\n", false),
+        ("krun", "mode = \"pasta\"\\n", true),
+        (
+            "krun",
+            "mode = \"bridge\"\\n[[network.join]]\\nname = \"test-net\"\\n",
+            true,
+        ),
+        ("krun", "mode = \"host\"\\n", false),
+    ];
+
+    for (runtime, network, needs_annotation) in cases {
+        let profile = profile_with_runtime_and_network(runtime, network);
+        let args = args_as_strings(&build_run_args(&profile, &roots).unwrap());
+        assert!(args.contains(&format!("--runtime={runtime}")));
+        assert_eq!(
+            args.contains(&"--annotation=krun.use_passt=1".to_owned()),
+            needs_annotation,
+            "runtime={runtime}, network={network}"
+        );
+    }
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
