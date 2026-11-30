@@ -149,9 +149,21 @@ pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
         }
         LifeMode::Persistent => {
             let hash = profile_hash(source.as_bytes());
-            if container_exists(&podman, profile.name.as_str())? {
+            let already_exists = container_exists(&podman, profile.name.as_str())?;
+            if already_exists {
                 verify_managed(&podman, profile.name.as_str())?;
                 verify_profile_hash(&podman, profile.name.as_str(), &hash)?;
+                if container_running(&podman, profile.name.as_str())? {
+                    if profile.detach {
+                        println!("контейнер {} уже запущен", profile.name.as_str());
+                        return Ok(());
+                    }
+                    let args = vec![
+                        OsString::from("attach"),
+                        profile.name.as_str().into(),
+                    ];
+                    return Err(podman::exec_replace(&podman, &args));
+                }
             } else {
                 create_persistent(&podman, profile, roots, &hash)?;
             }
@@ -293,6 +305,22 @@ fn container_exists(program: &Path, name: &str) -> Result<bool> {
                 output.status,
                 String::from_utf8_lossy(&output.stderr).trim()
             ),
+        )),
+    }
+}
+
+/// Проверяет состояние работающего контейнера через одно поле inspect.
+fn container_running(program: &Path, name: &str) -> Result<bool> {
+    let value = podman::run_capture(
+        program,
+        &["container", "inspect", "--format", "{{.State.Running}}", name],
+    )?;
+    match value.trim() {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        other => Err(Error::tool(
+            "podman",
+            format!("не удалось определить состояние контейнера «{name}»: {other}"),
         )),
     }
 }
