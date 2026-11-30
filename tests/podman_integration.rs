@@ -55,53 +55,53 @@ fn podman_binary() -> std::path::PathBuf {
 
 fn persistent_sleep_profile(name: &str) -> (nook::profile::Profile, String) {
     let source = format!(
-        "name = \"{name}\"\\n\
-         image = \"alpine:3.20\"\\n\
-         command = [\"sleep\", \"60\"]\\n\
-         runtime = \"crun\"\\n\
-         mode = \"persistent\"\\n\
-         detach = true\\n\
-         [resources]\\n\
-         memory = \"64m\"\\n"
+        r#"name = "{name}"
+image = "alpine:3.20"
+command = ["sleep", "60"]
+runtime = "crun"
+mode = "persistent"
+detach = true
+[resources]
+memory = "64m"
+"#
     );
     let profile = profile::parse(&source, Scope::Global).unwrap();
     (profile, source)
 }
-
 fn session_sleep_profile(name: &str) -> (nook::profile::Profile, String) {
     let source = format!(
-        "name = \"{name}\"\\n\
-         image = \"alpine:3.20\"\\n\
-         command = [\"sleep\", \"1\"]\\n\
-         runtime = \"crun\"\\n\
-         mode = \"session\"\\n\
-         detach = true\\n\
-         [resources]\\n\
-         memory = \"64m\"\\n"
+        r#"name = "{name}"
+image = "alpine:3.20"
+command = ["sleep", "1"]
+runtime = "crun"
+mode = "session"
+detach = true
+[resources]
+memory = "64m"
+"#
     );
     let profile = profile::parse(&source, Scope::Global).unwrap();
     (profile, source)
 }
-
 fn persistent_tmpfs_profile(name: &str) -> (nook::profile::Profile, String) {
     let command = "if [ -e /var/tmp/nook-persistent-marker ]; then test ! -e /tmp/nook-volatile-marker || exit 42; else touch /var/tmp/nook-persistent-marker; fi; touch /tmp/nook-volatile-marker";
     let source = format!(
-        "name = \"{name}\"\\n\
-         image = \"alpine:3.20\"\\n\
-         command = [\"sh\", \"-c\", \"{command}\"]\\n\
-         runtime = \"crun\"\\n\
-         mode = \"persistent\"\\n\
-         detach = true\\n\
-         [resources]\\n\
-         memory = \"64m\"\\n\
-         [[tmpfs]]\\n\
-         dst = \"/tmp\"\\n\
-         size = \"16m\"\\n"
+        r#"name = "{name}"
+image = "alpine:3.20"
+command = ["sh", "-c", "{command}"]
+runtime = "crun"
+mode = "persistent"
+detach = true
+[resources]
+memory = "64m"
+[[tmpfs]]
+dst = "/tmp"
+size = "16m"
+"#
     );
     let profile = profile::parse(&source, Scope::Global).unwrap();
     (profile, source)
 }
-
 #[test]
 #[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
 fn stop_refuses_to_modify_a_container_without_nook_ownership_label() {
