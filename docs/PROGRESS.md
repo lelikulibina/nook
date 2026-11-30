@@ -18,17 +18,22 @@
 |---|---|---|---|
 | 0 | Каркас: `Cargo.toml` без зависимостей, файлы `src/` с `//!`, `error.rs`, `AGENTS.md`, `README.md`, `docs/` | done | fmt, clippy, test, doc зелёные |
 | 2a | `mounts.rs`: `{pwd}`/`{home}`, `canonicalize`, проверка вложенности, deny-list; `tests/mounts.rs` | done | 4 теста (принятие, 21 отклоняемый случай, pwd == home или `/`, разбор passwd); fmt, clippy, test, doc зелёные |
-| 1 | `profile.rs`: модель профиля, загрузка, проверки схемы; `tests/profile.rs` | blocked | нужны `serde` (derive) и `toml` |
-| 2b | `mounts.rs` (аргументы `--mount`/`--tmpfs`), `network.rs`, `command.rs`, `nook show`; `tests/command.rs` | blocked | зависит от шага 1 и `clap` |
+| 1 | `profile.rs`: модель профиля, загрузка, проверки схемы (+ правила сети в `network.rs`); `tests/profile.rs`; примеры в `examples/profiles/` | done | 8 тестов: примеры, безопасные значения по умолчанию, 22 отклоняемых профиля, `host` только в глобальных, права файла; fmt, clippy, test, doc зелёные |
+| 2b | `mounts.rs` (аргументы `--mount`/`--tmpfs`), `network.rs` (аргументы `--network`/`-p`/`--dns`), `command.rs`, `cli.rs` + `nook show`/`doctor`; `tests/command.rs` | todo | нужен `clap`; зависимости уже можно скачивать (см. «Сборка с зависимостями») |
 | 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | done | 5 тестов (версии, `+LIBKRUN`, безопасный поиск бинарей). `run_checks` на реальном podman не запускался (его нет в среде разработки); подкоманда `nook doctor` подключается на шаге 2b вместе с `cli` |
 | 4 | `lifecycle.rs`: `session`/`persistent`, `list`/`stop`/`clean`/`reset`; `tests/podman_integration.rs` | todo | зависит от шага 2b; интеграционные тесты нужен rootless podman |
-| 5 | `trust.rs`; `tests/trust.rs` | blocked | нужен `sha2` |
+| 5 | `trust.rs`; `tests/trust.rs` | todo | нужен `sha2` |
 | 6 | Проверка krun и сети на реальной системе | todo | ручная работа, результат в `docs/open-questions.md` |
 | 7 | Документация (`docs/profiles.md`), примеры, CI | todo | |
 
-## Блокер
+## Сборка с зависимостями
 
-В сессии, где велась разработка до этой точки, `cargo` не мог скачивать крейты
+В среде разработки `index.crates.io` стоит в `no_proxy`, и cargo обходит прокси. Перед
+`cargo add/fetch/build` нужно выполнить: `export no_proxy="localhost,127.0.0.1" NO_PROXY="localhost,127.0.0.1"`.
+
+## Блокер (снят)
+
+В первой сессии разработки `cargo` не мог скачивать крейты
 (сетевой доступ для установки пакетов выключен в настройках аккаунта; `index.crates.io`
 не резолвится). Поэтому всё, что требует `serde`, `toml`, `clap`, `sha2`, не собиралось и
 не проверялось. Для продолжения шагов 1, 2b, 5 нужен доступ к crates.io (или заранее
@@ -36,5 +41,4 @@
 
 ## Текущее состояние
 
-Последние завершённые шаги: **2a**, **3**. Следующий: **1** (профиль), затем **2b**, **5**, **4**.
-Шаги 1, 2b, 5 требуют доступа к crates.io (`serde`, `toml`, `clap`, `sha2`): в сессии, где велась разработка, доступ не заработал даже после включения в настройках, нужен новый чат/сессия.
+Последние завершённые шаги: **0**, **2a**, **3**, **1**. Следующий: **2b** (сборка аргументов, `cli`, `nook show`), затем **4**, **5**.

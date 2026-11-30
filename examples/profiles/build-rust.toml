@@ -1,0 +1,36 @@
+# Сборка Rust-проекта: артефакты в RAM, сеть через pasta.
+version = 1
+name = "build-rust"
+image = "docker.io/library/rust:1"
+runtime = "krun"
+mode = "session"
+command = ["/bin/bash"]
+
+[resources]
+memory = "16g"
+cpus = 4
+pids_limit = 2048
+
+[network]
+mode = "pasta"
+dns = ["9.9.9.9"]
+
+[[mounts]]
+src = "{pwd}"
+dst = "/work"
+rw = true
+
+[[mounts]]
+src = "{home}/.cache/sccache"
+dst = "/cache"
+rw = true
+
+[[tmpfs]]
+dst = "/tmp"
+size = "4g"
+exec = true
+
+[[tmpfs]]
+dst = "/work/target"
+size = "8g"
+exec = true

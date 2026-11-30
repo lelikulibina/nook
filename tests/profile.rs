@@ -1,0 +1,223 @@
+//! Тесты разбора и проверки профилей (`nook::profile`).
+//!
+//! Проверяется: примеры из `examples/profiles/` валидны, значения по умолчанию
+//! безопасны, опасные и противоречивые профили отклоняются.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+
+use std::fs;
+use std::path::Path;
+
+use nook::error::Error;
+use nook::profile::{self, LifeMode, Logs, NetworkMode, Scope};
+
+/// Минимальный валидный профиль; `extra` дописывается в конец.
+fn minimal(extra: &str) -> String {
+    format!(
+        "name = \"app\"\nimage = \"docker.io/library/alpine:3\"\nruntime = \"crun\"\n\
+         [resources]\nmemory = \"4g\"\n{extra}"
+    )
+}
+
+fn assert_rejected(text: &str, scope: Scope, why: &str) {
+    let result = profile::parse(text, scope);
+    assert!(
+        matches!(result, Err(Error::Profile { .. })),
+        "должно быть отклонено ({why}), получено {result:?}\n{text}"
+    );
+}
+
+#[test]
+fn examples_parse_and_validate() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/profiles");
+    let mut count = 0;
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let text = fs::read_to_string(&path).unwrap();
+        profile::parse(&text, Scope::Global).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        count += 1;
+    }
+    assert!(
+        count >= 3,
+        "ожидалось не меньше трёх примеров, найдено {count}"
+    );
+}
+
+#[test]
+fn defaults_are_safe() {
+    let p = profile::parse(&minimal(""), Scope::Local).unwrap();
+
+    assert_eq!(p.mode, LifeMode::Session);
+    assert_eq!(p.logs, Logs::Default);
+    assert_eq!(p.network.mode, NetworkMode::None);
+    assert_eq!(p.security.cap_drop, ["ALL"]);
+    assert!(p.security.cap_add.is_empty());
+    assert!(p.security.no_new_privileges);
+    assert_eq!(p.security.userns, "keep-id");
+    assert!(p.mounts.is_empty() && p.tmpfs.is_empty());
+}
+
+#[test]
+fn parses_sizes_with_suffixes() {
+    let p = profile::parse(
+        &minimal("[[tmpfs]]\ndst = \"/tmp\"\nsize = \"512m\"\n"),
+        Scope::Local,
+    )
+    .unwrap();
+    assert_eq!(p.resources.memory.bytes(), 4 << 30);
+    assert_eq!(p.tmpfs[0].size.bytes(), 512 << 20);
+}
+
+#[test]
+fn mount_is_read_only_and_not_relabelled_by_default() {
+    let p = profile::parse(
+        &minimal("[[mounts]]\nsrc = \"{pwd}\"\ndst = \"/work\"\n"),
+        Scope::Local,
+    )
+    .unwrap();
+    assert!(!p.mounts[0].rw);
+    assert_eq!(p.mounts[0].relabel, profile::Relabel::None);
+}
+
+#[test]
+fn rejects_invalid_profiles() {
+    let tmpfs = |size: &str, dst: &str| format!("[[tmpfs]]\ndst = \"{dst}\"\nsize = \"{size}\"\n");
+    let cases: Vec<(String, &str)> = vec![
+        // Схема и значения.
+        (
+            format!("bogus = 1\n{}", minimal("")),
+            "неизвестное поле верхнего уровня",
+        ),
+        (
+            minimal("").replace("name = \"app\"", "name = \"App_1\""),
+            "недопустимое имя",
+        ),
+        (
+            format!("version = 2\n{}", minimal("")),
+            "неподдерживаемая версия",
+        ),
+        (
+            minimal("").replace("image = \"docker.io/library/alpine:3\"", "image = \"-v\""),
+            "образ, похожий на опцию",
+        ),
+        (minimal("").replace("\"4g\"", "\"0\""), "нулевая память"),
+        (minimal("[security]\nuserns = \"host\"\n"), "userns = host"),
+        (
+            minimal("[security]\ncap_add = [\"net admin\"]\n"),
+            "некорректное имя capability",
+        ),
+        (
+            minimal("[security]\nseccomp = \"unconfined\"\n"),
+            "seccomp unconfined",
+        ),
+        // Пути и tmpfs.
+        (
+            minimal(&tmpfs("1g", "tmp")),
+            "относительный путь в контейнере",
+        ),
+        (minimal(&tmpfs("1g", "/a,b")), "запятая в пути контейнера"),
+        (minimal(&tmpfs("1g", "/a/../b")), "`..` в пути контейнера"),
+        (minimal(&tmpfs("4g", "/tmp")), "tmpfs не меньше memory"),
+        (
+            minimal(&format!(
+                "{}{}",
+                tmpfs("2g", "/tmp"),
+                tmpfs("2g", "/var/tmp")
+            )),
+            "сумма tmpfs не меньше memory",
+        ),
+        (
+            minimal(&format!("{}{}", tmpfs("1g", "/tmp"), tmpfs("1g", "/tmp"))),
+            "повтор dst",
+        ),
+        (
+            minimal(&format!(
+                "[[mounts]]\nsrc = \"{{pwd}}\"\ndst = \"/tmp\"\n{}",
+                tmpfs("1g", "/tmp")
+            )),
+            "dst у mount и tmpfs совпадают",
+        ),
+        // Сеть.
+        (
+            minimal("[network]\nmode = \"pasta\"\n[[network.join]]\nname = \"n\"\n"),
+            "join при pasta",
+        ),
+        (minimal("[network]\nmode = \"bridge\"\n"), "bridge без join"),
+        (
+            minimal("[network]\nmode = \"none\"\nports = [\"8080:80\"]\n"),
+            "ports при none",
+        ),
+        (
+            minimal("[network]\nmode = \"host\"\ndns = [\"9.9.9.9\"]\n"),
+            "dns при host",
+        ),
+        (
+            minimal("[network]\nmode = \"pasta\"\nports = [\"80:80,evil\"]\n"),
+            "некорректный порт",
+        ),
+        (
+            minimal("[network]\nmode = \"pasta\"\ndns = [\"not-an-ip\"]\n"),
+            "dns не IP",
+        ),
+        (
+            minimal(
+                "[network]\nmode = \"bridge\"\n[[network.join]]\nname = \"n\"\n[[network.join]]\nname = \"n\"\n",
+            ),
+            "повтор сети",
+        ),
+        (
+            minimal("[network]\nmode = \"slirp4netns\"\n"),
+            "запрещённый режим сети",
+        ),
+    ];
+
+    for (text, why) in &cases {
+        assert_rejected(text, Scope::Global, why);
+    }
+}
+
+#[test]
+fn host_network_is_only_for_global_profiles() {
+    let text = minimal("[network]\nmode = \"host\"\n");
+
+    assert!(profile::parse(&text, Scope::Global).is_ok());
+    assert_rejected(&text, Scope::Local, "host в локальном профиле");
+}
+
+#[test]
+fn accepts_valid_network_settings() {
+    let text = minimal(
+        "[network]\nmode = \"pasta\"\ndns = [\"9.9.9.9\"]\nports = [\"127.0.0.1:8080:80\", \"8443:443/tcp\", \"53/udp\"]\n",
+    );
+    assert!(profile::parse(&text, Scope::Local).is_ok());
+}
+
+#[test]
+fn global_profile_must_not_be_writable_by_others() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("nook-profile-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+    let file = dir.join("app.toml");
+    fs::write(&file, minimal("")).unwrap();
+
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(profile::load(&file, Scope::Global).is_ok());
+
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o664)).unwrap();
+    assert!(matches!(
+        profile::load(&file, Scope::Global),
+        Err(Error::Profile { .. })
+    ));
+    // Локальные профили проверяются отдельно (доверие по хэшу), права не требуются.
+    assert!(profile::load(&file, Scope::Local).is_ok());
+
+    fs::remove_dir_all(dir).unwrap();
+}

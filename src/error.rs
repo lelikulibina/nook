@@ -32,6 +32,13 @@ pub enum Error {
         /// Почему путь отклонён и что исправить.
         reason: String,
     },
+    /// Профиль не разобран или не прошёл проверки схемы.
+    Profile {
+        /// Имя профиля или путь к файлу.
+        what: String,
+        /// Что не так и что исправить.
+        reason: String,
+    },
     /// Внешняя программа (`podman`, `crun`, ...) не найдена, небезопасна или завершилась с ошибкой.
     Tool {
         /// Имя программы.
@@ -42,6 +49,14 @@ pub enum Error {
 }
 
 impl Error {
+    /// Создаёт ошибку профиля.
+    pub(crate) fn profile(what: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::Profile {
+            what: what.into(),
+            reason: reason.into(),
+        }
+    }
+
     /// Создаёт ошибку внешней программы.
     pub(crate) fn tool(name: impl Into<String>, reason: impl Into<String>) -> Self {
         Self::Tool {
@@ -72,6 +87,7 @@ impl fmt::Display for Error {
         match self {
             Self::Io { context, source } => write!(f, "{context}: {source}"),
             Self::Mount { src, reason } => write!(f, "монтирование `{src}`: {reason}"),
+            Self::Profile { what, reason } => write!(f, "профиль `{what}`: {reason}"),
             Self::Tool { name, reason } => write!(f, "{name}: {reason}"),
         }
     }
@@ -81,7 +97,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io { source, .. } => Some(source),
-            Self::Mount { .. } | Self::Tool { .. } => None,
+            Self::Mount { .. } | Self::Profile { .. } | Self::Tool { .. } => None,
         }
     }
 }

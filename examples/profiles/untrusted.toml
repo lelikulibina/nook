@@ -1,0 +1,25 @@
+# Недоверенный код: без сети, только чтение каталога запуска, всё записываемое в RAM.
+version = 1
+name = "untrusted"
+image = "docker.io/library/alpine:3"
+runtime = "krun"
+logs = "none"
+
+[resources]
+memory = "2g"
+cpus = 2
+pids_limit = 256
+
+[network]
+mode = "none"
+
+[[mounts]]
+src = "{pwd}"
+dst = "/work"
+
+[[tmpfs]]
+dst = "/tmp"
+size = "512m"
+
+[security]
+read_only_rootfs = true

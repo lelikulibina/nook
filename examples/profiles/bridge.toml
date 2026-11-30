@@ -1,0 +1,25 @@
+# Подключение к заранее созданным сетям podman (podman network create ...).
+version = 1
+name = "builder"
+image = "docker.io/library/rust:1"
+runtime = "crun"
+mode = "persistent"
+
+[resources]
+memory = "8g"
+
+[network]
+mode = "bridge"
+
+[[network.join]]
+name = "build-net"
+aliases = ["builder-main"]
+ip = "10.77.10.5"
+
+[[network.join]]
+name = "cache-net"
+
+[[mounts]]
+src = "{pwd}"
+dst = "/work"
+rw = true
