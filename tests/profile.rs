@@ -72,7 +72,10 @@ fn parses_workdir_as_an_absolute_normalized_path() {
         Some("/workspace/project")
     );
     let root = profile::parse(&minimal("workdir = \"/\"\n"), Scope::Local).unwrap();
-    assert_eq!(root.workdir.as_ref().map(profile::WorkdirPath::as_str), Some("/"));
+    assert_eq!(
+        root.workdir.as_ref().map(profile::WorkdirPath::as_str),
+        Some("/")
+    );
 }
 
 #[test]
