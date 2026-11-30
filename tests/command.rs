@@ -188,8 +188,8 @@ fn logs_none_and_noninteractive_mode_are_explicit_but_default_logs_are_not() {
 
 fn profile_with_runtime_and_network(runtime: &str, network: &str) -> nook::profile::Profile {
     let text = format!(
-        "name = \"app\"\\nimage = \"alpine:3\"\\nruntime = \"{runtime}\"\\n\\
-         [resources]\\nmemory = \"4g\"\\n[network]\\n{network}"
+        "name = \"app\"\nimage = \"alpine:3\"\nruntime = \"{runtime}\"\n\\
+         [resources]\nmemory = \"4g\"\n[network]\n{network}"
     );
     profile::parse(&text, Scope::Global).unwrap()
 }
@@ -207,22 +207,22 @@ fn krun_uses_passt_annotation_only_for_pasta_and_bridge_networks() {
     let roots = Roots::new(&work, &home).unwrap();
 
     let cases = [
-        ("crun", "mode = \"none\"\\n", false),
-        ("crun", "mode = \"pasta\"\\n", false),
+        ("crun", "mode = \"none\"\n", false),
+        ("crun", "mode = \"pasta\"\n", false),
         (
             "crun",
-            "mode = \"bridge\"\\n[[network.join]]\\nname = \"test-net\"\\n",
+            "mode = \"bridge\"\n[[network.join]]\nname = \"test-net\"\n",
             false,
         ),
-        ("crun", "mode = \"host\"\\n", false),
-        ("krun", "mode = \"none\"\\n", false),
-        ("krun", "mode = \"pasta\"\\n", true),
+        ("crun", "mode = \"host\"\n", false),
+        ("krun", "mode = \"none\"\n", false),
+        ("krun", "mode = \"pasta\"\n", true),
         (
             "krun",
-            "mode = \"bridge\"\\n[[network.join]]\\nname = \"test-net\"\\n",
+            "mode = \"bridge\"\n[[network.join]]\nname = \"test-net\"\n",
             true,
         ),
-        ("krun", "mode = \"host\"\\n", false),
+        ("krun", "mode = \"host\"\n", false),
     ];
 
     for (runtime, network, needs_annotation) in cases {
