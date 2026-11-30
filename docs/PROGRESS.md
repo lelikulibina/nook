@@ -1,11 +1,11 @@
 # Журнал прогресса
 
 Источник правды о состоянии разработки. Обновляется после каждого шага и коммитится вместе с кодом.
-План и правила: [`AGENTS.md`](../AGENTS.md). Ветка работы: `dev`.
+План и правила: [`AGENTS.md`](../AGENTS.md). Ветка работы: `dev-gpt`.
 
 ## Как продолжить после обрыва сессии
 
-1. `git clone https://github.com/lelikulibina/nook && cd nook && git checkout dev`
+1. `git clone https://github.com/lelikulibina/nook && cd nook && git checkout dev-gpt`
 2. Прочитать эту страницу и `AGENTS.md` (раздел «Протокол работы и возобновления»).
 3. Взять первый шаг со статусом `todo` (или `blocked`, если блокер снят) из таблицы ниже.
 4. Проверки: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`.
@@ -19,7 +19,7 @@
 | 0 | Каркас: `Cargo.toml` без зависимостей, файлы `src/` с `//!`, `error.rs`, `AGENTS.md`, `README.md`, `docs/` | done | fmt, clippy, test, doc зелёные |
 | 2a | `mounts.rs`: `{pwd}`/`{home}`, `canonicalize`, проверка вложенности, deny-list; `tests/mounts.rs` | done | 4 теста (принятие, 21 отклоняемый случай, pwd == home или `/`, разбор passwd); fmt, clippy, test, doc зелёные |
 | 1 | `profile.rs`: модель профиля, загрузка, проверки схемы (+ правила сети в `network.rs`); `tests/profile.rs`; примеры в `examples/profiles/` | done | 8 тестов: примеры, безопасные значения по умолчанию, 22 отклоняемых профиля, `host` только в глобальных, права файла; fmt, clippy, test, doc зелёные |
-| 2b | `mounts.rs` (аргументы `--mount`/`--tmpfs`), `network.rs` (аргументы `--network`/`-p`/`--dns`), `command.rs`, `cli.rs` + `nook show`/`doctor`; `tests/command.rs` | todo | нужен `clap`; зависимости уже можно скачивать (см. «Сборка с зависимостями») |
+| 2b | `mounts.rs` (аргументы `--volume`/`--tmpfs`), `network.rs` (аргументы `--network`/`-p`/`--dns`), `command.rs`, `cli.rs` + `nook show`/`doctor`; `tests/command.rs` | done | `clap` подключён; сборка аргументов и CLI реализованы; CI `c1f7f6f` — fmt, clippy, test, doc зелёные |
 | 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | done | 5 тестов (версии, `+LIBKRUN`, безопасный поиск бинарей). `run_checks` на реальном podman не запускался (его нет в среде разработки); подкоманда `nook doctor` подключается на шаге 2b вместе с `cli` |
 | 4 | `lifecycle.rs`: `session`/`persistent`, `list`/`stop`/`clean`/`reset`; `tests/podman_integration.rs` | todo | зависит от шага 2b; интеграционные тесты нужен rootless podman |
 | 5 | `trust.rs`; `tests/trust.rs` | todo | нужен `sha2` |
@@ -41,4 +41,4 @@
 
 ## Текущее состояние
 
-Последние завершённые шаги: **0**, **2a**, **3**, **1**. Следующий: **2b** (сборка аргументов, `cli`, `nook show`), затем **4**, **5**.
+Последние завершённые шаги: **0**, **2a**, **1**, **3**, **2b**. Следующий: **4** (`lifecycle`), затем **5** (`trust`).

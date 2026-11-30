@@ -13,8 +13,8 @@
 //!   пользовательский аргумент не может содержать сегменты каталогов.
 //! * `show` только печатает команду. Она не запускает Podman и не меняет состояние.
 //! * `doctor` только читает состояние окружения.
-//! * Аргументы показываются через форматирование `std::process::Command`,
-//!   а не собираются в исполняемую shell-строку.
+//! * Аргументы экранируются по отдельности только для отображения копируемой
+//!   команды; shell не запускается.
 //!
 //! # Объём
 //!
@@ -31,7 +31,7 @@ use crate::command;
 use crate::doctor::{self, Requirements};
 use crate::error::{Error, Result};
 use crate::mounts::Roots;
-use crate::profile::{self, Logs, NetworkMode, ProfileName, Scope};
+use crate::profile::{self, LifeMode, Logs, NetworkMode, ProfileName, Scope};
 
 /// Аргументы командной строки nook.
 #[derive(Debug, Parser)]
@@ -110,6 +110,11 @@ fn show(profile_name: &str) -> Result<()> {
     );
     println!("{}", display.join(" "));
 
+    if profile.mode == LifeMode::Persistent {
+        eprintln!(
+            "примечание: для persistent-профиля показаны параметры контейнера; команды create/start сформирует lifecycle"
+        );
+    }
     if profile.network.mode == NetworkMode::Host {
         eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
     }
