@@ -60,7 +60,8 @@ fn persistent_profile_hash_is_sha256_of_exact_source_bytes() {
 fn persistent_create_args_replace_run_and_keep_interactive_flags() {
     let profile = persistent_profile(false);
     let (roots, directory) = roots("interactive-create");
-    let actual = args_as_strings(&build_create_args(&profile, &roots, "deadbeef").unwrap());
+    let hash = profile_hash(b"persistent source");
+    let actual = args_as_strings(&build_create_args(&profile, &roots, &hash).unwrap());
 
     assert_eq!(actual.first().map(String::as_str), Some("create"));
     assert!(actual.contains(&"--interactive".to_owned()));
@@ -99,7 +100,7 @@ fn persistent_hash_label_is_inserted_immediately_before_image_not_name_or_comman
     );
     assert_eq!(
         actual.get(image_index - 1).map(String::as_str),
-        Some("--label=nook.profile-hash=deadbeef")
+        Some(format!("--label=nook.profile-hash={hash}").as_str())
     );
     assert_eq!(actual.last().map(String::as_str), Some("persistent-app"));
 
