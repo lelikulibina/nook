@@ -37,10 +37,8 @@ fn persistent_profile(detach: bool) -> nook::profile::Profile {
 }
 
 fn roots(test_name: &str) -> (Roots, std::path::PathBuf) {
-    let root = std::env::temp_dir().join(format!(
-        "nook-lifecycle-{}-{test_name}",
-        std::process::id()
-    ));
+    let root =
+        std::env::temp_dir().join(format!("nook-lifecycle-{}-{test_name}", std::process::id()));
     let home = root.join("home");
     std::fs::create_dir_all(&root).unwrap();
     std::fs::create_dir_all(&home).unwrap();
