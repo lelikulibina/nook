@@ -78,3 +78,101 @@ fn host_network_is_explicit() {
         ["--network=host"]
     );
 }
+
+
+#[test]
+fn builds_complete_session_command_with_hardening_resources_and_overrides() {
+    use nook::command::build_run_args;
+    use nook::mounts::Roots;
+
+    let root = std::env::temp_dir().join(format!("nook-command-{}", std::process::id()));
+    let work = root.join("work");
+    let home = root.join("home");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let roots = Roots::new(&work, &home).unwrap();
+    let profile = profile::parse(
+        concat!(
+            "name = \"build-app\"\n",
+            "image = \"alpine:3\"\n",
+            "runtime = \"crun\"\n",
+            "entrypoint = \"/bin/sh\"\n",
+            "command = [\"-c\", \"make test\"]\n",
+            "[resources]\n",
+            "memory = \"2g\"\n",
+            "cpus = 2\n",
+            "pids_limit = 512\n",
+            "[security]\n",
+            "read_only_rootfs = true\n",
+            "[network]\n",
+            "mode = \"pasta\"\n",
+            "[[tmpfs]]\n",
+            "dst = \"/tmp\"\n",
+            "size = \"64m\"\n",
+        ),
+        Scope::Global,
+    )
+    .unwrap();
+
+    let actual = args_as_strings(&build_run_args(&profile, &roots).unwrap());
+    assert_eq!(
+        actual,
+        [
+            "run",
+            "--rm",
+            "--name",
+            "build-app",
+            "--runtime=crun",
+            "--label=managed-by=nook",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--userns=keep-id",
+            "--read-only",
+            "--memory=2147483648",
+            "--cpus=2",
+            "--pids-limit=512",
+            "--interactive",
+            "--tty",
+            "--tmpfs",
+            "/tmp:rw,size=67108864,nosuid,nodev,noexec",
+            "--network=pasta",
+            "alpine:3",
+            "-c",
+            "make test",
+        ]
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn logs_none_and_detach_are_explicit_but_default_logs_are_not() {
+    use nook::command::build_run_args;
+    use nook::mounts::Roots;
+
+    let root = std::env::temp_dir().join(format!("nook-command-logs-{}", std::process::id()));
+    let work = root.join("work");
+    let home = root.join("home");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let roots = Roots::new(&work, &home).unwrap();
+    let profile = profile::parse(
+        concat!(
+            "name = \"quiet-app\"\n",
+            "image = \"alpine:3\"\n",
+            "runtime = \"krun\"\n",
+            "detach = true\n",
+            "logs = \"none\"\n",
+            "[resources]\n",
+            "memory = \"1g\"\n",
+        ),
+        Scope::Global,
+    )
+    .unwrap();
+    let actual = args_as_strings(&build_run_args(&profile, &roots).unwrap());
+    assert!(actual.contains(&"--detach".to_owned()));
+    assert!(actual.contains(&"--log-driver=none".to_owned()));
+    assert!(!actual.contains(&"--interactive".to_owned()));
+    assert!(!actual.contains(&"--tty".to_owned()));
+    assert!(!actual.contains(&"--rm".to_owned()));
+    std::fs::remove_dir_all(root).unwrap();
+}
