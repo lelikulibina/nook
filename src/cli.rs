@@ -360,6 +360,29 @@ mod tests {
     }
 
     #[test]
+    fn run_without_profile_can_still_receive_command_after_double_dash() {
+        let cli = Cli::try_parse_from(["nook", "run", "--", "sh", "-c", "echo ok"]).unwrap();
+        let Commands::Run { profile, command } = cli.command else {
+            panic!("ожидалась подкоманда run");
+        };
+
+        assert_eq!(profile, None);
+        assert_eq!(
+            command,
+            vec!["sh".to_owned(), "-c".to_owned(), "echo ok".to_owned()]
+        );
+    }
+
+    #[test]
+    fn show_and_reset_without_profile_select_local_project_profile() {
+        let show = Cli::try_parse_from(["nook", "show"]).unwrap();
+        assert!(matches!(show.command, Commands::Show { profile: None }));
+
+        let reset = Cli::try_parse_from(["nook", "reset"]).unwrap();
+        assert!(matches!(reset.command, Commands::Reset { profile: None }));
+    }
+
+    #[test]
     fn trust_requires_a_path_argument() {
         let cli = Cli::try_parse_from(["nook", "trust", ".nook.toml"]).unwrap();
         let Commands::Trust { path } = cli.command else {

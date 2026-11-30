@@ -65,6 +65,11 @@ fn trust_store_tracks_canonical_path_and_exact_profile_hash() {
         store.check_profile(&profile_path, &source).unwrap(),
         TrustStatus::Trusted
     );
+    assert_eq!(
+        store.trust_profile(&profile_path).unwrap(),
+        TrustOutcome::Unchanged
+    );
+    assert!(store.require_profile(&profile_path, &source).is_ok());
 
     let changed = format!("{source}\n# changed after trust");
     write_profile(&profile_path, &changed);
@@ -72,6 +77,7 @@ fn trust_store_tracks_canonical_path_and_exact_profile_hash() {
         store.check_profile(&profile_path, &changed).unwrap(),
         TrustStatus::Changed
     );
+    assert!(store.require_profile(&profile_path, &changed).is_err());
     assert_eq!(
         store.trust_profile(&profile_path).unwrap(),
         TrustOutcome::Updated
