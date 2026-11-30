@@ -347,16 +347,8 @@ mod tests {
 
     #[test]
     fn run_captures_every_argument_after_double_dash() {
-        let cli = Cli::try_parse_from([
-            "nook",
-            "run",
-            "demo",
-            "--",
-            "sh",
-            "-c",
-            "printf hello",
-        ])
-        .unwrap();
+        let cli =
+            Cli::try_parse_from(["nook", "run", "demo", "--", "sh", "-c", "printf hello"]).unwrap();
         let Commands::Run { profile, command } = cli.command else {
             panic!("ожидалась подкоманда run");
         };
