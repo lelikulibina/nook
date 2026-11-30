@@ -14,6 +14,7 @@ use std::ffi::OsString;
 
 use nook::lifecycle::{build_create_args, profile_hash};
 use nook::mounts::Roots;
+use nook::podman;
 use nook::profile::{self, Scope};
 
 fn args_as_strings(args: &[OsString]) -> Vec<String> {
@@ -82,4 +83,12 @@ fn detached_persistent_create_args_do_not_attach_or_detach_at_create_time() {
     assert!(!actual.contains(&"--rm".to_owned()));
 
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn run_output_preserves_nonzero_exit_status_for_caller() {
+    let output = podman::run_output(std::path::Path::new("/usr/bin/false"), &[]).unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
 }
