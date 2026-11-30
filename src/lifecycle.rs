@@ -60,11 +60,7 @@ pub fn profile_hash(source: &[u8]) -> String {
 ///
 /// Не принимает произвольные флаги Podman: все параметры получены из
 /// проверенного профиля и безопасного сборщика command.
-pub fn build_create_args(
-    profile: &Profile,
-    roots: &Roots,
-    hash: &str,
-) -> Result<Vec<OsString>> {
+pub fn build_create_args(profile: &Profile, roots: &Roots, hash: &str) -> Result<Vec<OsString>> {
     if profile.mode != LifeMode::Persistent {
         return Err(Error::profile(
             profile.name.as_str(),
@@ -104,7 +100,10 @@ pub fn build_create_args(
     // entrypoint или одним из аргументов команды.
     let command_len = profile.command.as_ref().map_or(0, Vec::len);
     let Some(image_index) = args.len().checked_sub(command_len + 1) else {
-        return Err(Error::tool("podman", "не удалось определить позицию образа"));
+        return Err(Error::tool(
+            "podman",
+            "не удалось определить позицию образа",
+        ));
     };
     let image_arg = args.get(image_index).map(OsString::as_os_str);
     if image_arg != Some(OsStr::new(&profile.image)) {
