@@ -68,7 +68,6 @@ enum Commands {
 /// # Пример
 ///
 /// Бинарная точка входа вызывает только `nook::cli::run()`.
-#[must_use]
 pub fn run() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
