@@ -79,7 +79,6 @@ fn host_network_is_explicit() {
     );
 }
 
-
 #[test]
 fn builds_complete_session_command_with_hardening_resources_and_overrides() {
     use nook::command::build_run_args;
@@ -133,6 +132,8 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
             "--pids-limit=512",
             "--interactive",
             "--tty",
+            "--entrypoint",
+            "/bin/sh",
             "--tmpfs",
             "/tmp:rw,size=67108864,nosuid,nodev,noexec",
             "--network=pasta",
