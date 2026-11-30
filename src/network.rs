@@ -69,40 +69,42 @@ pub fn build_args(net: &Network) -> Vec<OsString> {
         NetworkMode::None => args.push("--network=none".into()),
         NetworkMode::Pasta => args.push("--network=pasta".into()),
         NetworkMode::Host => args.push("--network=host".into()),
-        NetworkMode::Bridge if net.join.len() == 1 => {
-            let join = &net.join[0];
-            let mut value = join.name.clone();
-            if let Some(ip) = &join.ip {
-                value.push_str(&format!(":ip={ip}"));
-            }
-            args.push("--network".into());
-            args.push(value.into());
-
-            // --network-alias повторяем для каждого alias. Эта форма безопасна
-            // для нескольких имён, поскольку профиль подключается ровно к одной сети.
-            for alias in &join.aliases {
-                args.push("--network-alias".into());
-                args.push(alias.into());
-            }
-        }
-        NetworkMode::Bridge => {
-            for join in &net.join {
+        NetworkMode::Bridge => match net.join.as_slice() {
+            [join] => {
                 let mut value = join.name.clone();
-                let mut options = Vec::new();
-                if let Some(alias) = join.aliases.first() {
-                    options.push(format!("alias={alias}"));
-                }
                 if let Some(ip) = &join.ip {
-                    options.push(format!("ip={ip}"));
-                }
-                if !options.is_empty() {
-                    value.push(':');
-                    value.push_str(&options.join(","));
+                    value.push_str(":ip=");
+                    value.push_str(ip);
                 }
                 args.push("--network".into());
                 args.push(value.into());
+
+                // --network-alias повторяем для каждого alias. Эта форма безопасна
+                // для нескольких имён, поскольку профиль подключается ровно к одной сети.
+                for alias in &join.aliases {
+                    args.push("--network-alias".into());
+                    args.push(alias.into());
+                }
             }
-        }
+            joins => {
+                for join in joins {
+                    let mut value = join.name.clone();
+                    let mut options = Vec::new();
+                    if let Some(alias) = join.aliases.first() {
+                        options.push(format!("alias={alias}"));
+                    }
+                    if let Some(ip) = &join.ip {
+                        options.push(format!("ip={ip}"));
+                    }
+                    if !options.is_empty() {
+                        value.push(':');
+                        value.push_str(&options.join(","));
+                    }
+                    args.push("--network".into());
+                    args.push(value.into());
+                }
+            }
+        },
     }
     for dns in &net.dns {
         args.push(format!("--dns={dns}").into());
