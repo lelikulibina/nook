@@ -175,11 +175,13 @@ impl TrustStore {
             .ok_or_else(|| Error::profile(canonical.display().to_string(), "путь не UTF-8"))?;
         let hash = profile_hash(source.as_bytes());
         let store = self.read_store()?;
-        Ok(match store.profiles.iter().find(|entry| entry.path == path) {
-            Some(entry) if entry.sha256 == hash => TrustStatus::Trusted,
-            Some(_) => TrustStatus::Changed,
-            None => TrustStatus::Untrusted,
-        })
+        Ok(
+            match store.profiles.iter().find(|entry| entry.path == path) {
+                Some(entry) if entry.sha256 == hash => TrustStatus::Trusted,
+                Some(_) => TrustStatus::Changed,
+                None => TrustStatus::Untrusted,
+            },
+        )
     }
 
     /// Отклоняет запуск локального профиля, если он не подтверждён или изменён.
@@ -246,10 +248,17 @@ impl TrustStore {
 
     /// Атомарно записывает новое состояние хранилища.
     fn write_store(&self, store: &StoreFile) -> Result<()> {
-        let content = toml::to_string_pretty(store)
-            .map_err(|e| Error::tool("nook trust", format!("не удалось сериализовать trusted.toml: {e}")))?;
+        let content = toml::to_string_pretty(store).map_err(|e| {
+            Error::tool(
+                "nook trust",
+                format!("не удалось сериализовать trusted.toml: {e}"),
+            )
+        })?;
         let directory = self.path.parent().ok_or_else(|| {
-            Error::tool("nook trust", "у файла хранилища отсутствует родительский каталог")
+            Error::tool(
+                "nook trust",
+                "у файла хранилища отсутствует родительский каталог",
+            )
         })?;
         let temporary = directory.join(format!(".trusted.toml.tmp-{}", std::process::id()));
         match fs::symlink_metadata(&temporary) {
@@ -262,7 +271,12 @@ impl TrustStore {
             Ok(_) => fs::remove_file(&temporary)
                 .map_err(|e| Error::io("не удалось удалить старый временный файл доверия", e))?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(Error::io("не удалось проверить временный файл доверия", error)),
+            Err(error) => {
+                return Err(Error::io(
+                    "не удалось проверить временный файл доверия",
+                    error,
+                ));
+            }
         }
 
         let mut options = OpenOptions::new();
@@ -355,7 +369,9 @@ fn validate_store(store: &StoreFile) -> Result<()> {
     let mut paths = HashSet::new();
     for entry in &store.profiles {
         let path = Path::new(&entry.path);
-        if !path.is_absolute() || path.file_name().and_then(|name| name.to_str()) != Some(".nook.toml") {
+        if !path.is_absolute()
+            || path.file_name().and_then(|name| name.to_str()) != Some(".nook.toml")
+        {
             return Err(Error::tool(
                 "nook trust",
                 "trusted.toml содержит некорректный путь профиля",
