@@ -126,10 +126,7 @@ pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
             }
 
             if profile.detach {
-                let output = podman::run_capture(
-                    &podman,
-                    &["start", profile.name.as_str()],
-                )?;
+                let output = podman::run_capture(&podman, &["start", profile.name.as_str()])?;
                 print!("{output}");
                 Ok(())
             } else {
@@ -308,12 +305,7 @@ fn inspect_label(program: &Path, name: &str, key: &str) -> Result<String> {
 }
 
 /// Создаёт persistent-контейнер и добавляет хэш перед аргументом образа.
-fn create_persistent(
-    program: &Path,
-    profile: &Profile,
-    roots: &Roots,
-    hash: &str,
-) -> Result<()> {
+fn create_persistent(program: &Path, profile: &Profile, roots: &Roots, hash: &str) -> Result<()> {
     let mut args = build_create_args(profile, roots)?;
     let image = OsStr::new(&profile.image);
     let Some(image_index) = args.iter().position(|arg| arg == image) else {
@@ -355,6 +347,5 @@ fn print_success_output(program: &Path, output: std::process::Output) -> Result<
 
 /// Проверяет имя контейнера теми же правилами, что и имя профиля.
 fn validated_name(name: &str) -> Result<ProfileName> {
-    ProfileName::try_from(name.to_owned())
-        .map_err(|reason| Error::profile(name, reason))
+    ProfileName::try_from(name.to_owned()).map_err(|reason| Error::profile(name, reason))
 }
