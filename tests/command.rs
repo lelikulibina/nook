@@ -197,8 +197,7 @@ fn profile_with_runtime_and_network(runtime: &str, network: &str) -> nook::profi
             "[network]\n",
             "{}"
         ),
-        runtime,
-        network,
+        runtime, network,
     );
     profile::parse(&text, Scope::Global).unwrap()
 }
