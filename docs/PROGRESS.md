@@ -17,7 +17,7 @@
 | ID | Шаг | Статус | Примечание |
 |---|---|---|---|
 | 0 | Каркас: `Cargo.toml` без зависимостей, файлы `src/` с `//!`, `error.rs`, `AGENTS.md`, `README.md`, `docs/` | done | fmt, clippy, test, doc зелёные |
-| 2a | `mounts.rs`: `{pwd}`/`{home}`, `canonicalize`, проверка вложенности, deny-list; `tests/mounts.rs` | todo | только `std`, проверяется локально |
+| 2a | `mounts.rs`: `{pwd}`/`{home}`, `canonicalize`, проверка вложенности, deny-list; `tests/mounts.rs` | done | 4 теста (принятие, 21 отклоняемый случай, pwd == home или `/`, разбор passwd); fmt, clippy, test, doc зелёные |
 | 1 | `profile.rs`: модель профиля, загрузка, проверки схемы; `tests/profile.rs` | blocked | нужны `serde` (derive) и `toml` |
 | 2b | `mounts.rs` (аргументы `--mount`/`--tmpfs`), `network.rs`, `command.rs`, `nook show`; `tests/command.rs` | blocked | зависит от шага 1 и `clap` |
 | 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | todo | разбор версий и поиск бинарей можно на `std`; подкоманда `doctor` требует `cli` |
@@ -36,4 +36,5 @@
 
 ## Текущее состояние
 
-Последний завершённый шаг: **0**. Следующий: **2a**.
+Последний завершённый шаг: **2a**. Следующий доступный без новых зависимостей: **3** (`podman.rs`, `doctor.rs`: поиск бинарей, разбор версий, `/dev/kvm`).
+Шаги 1, 2b, 5 ждут доступа к crates.io (`serde`, `toml`, `clap`, `sha2`).

@@ -34,7 +34,6 @@ pub enum Error {
     },
 }
 
-#[allow(dead_code)] // конструкторы начинают использоваться с шага 2a
 impl Error {
     /// Создаёт ошибку ввода-вывода с пояснением.
     pub(crate) fn io(context: impl Into<String>, source: io::Error) -> Self {
