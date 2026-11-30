@@ -161,6 +161,7 @@ fn logs_none_and_detach_are_explicit_but_default_logs_are_not() {
             "name = \"quiet-app\"\n",
             "image = \"alpine:3\"\n",
             "runtime = \"krun\"\n",
+            "mode = \"persistent\"\n",
             "detach = true\n",
             "logs = \"none\"\n",
             "[resources]\n",
