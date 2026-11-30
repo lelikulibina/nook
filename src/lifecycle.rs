@@ -163,12 +163,12 @@ pub fn run_with_command(
                 effective.command = Some(command.to_vec());
             }
             let args = command::build_run_args(&effective, roots)?;
-            if !effective.interactive {
+            if effective.interactive {
+                Err(podman::exec_replace(&podman, &args))
+            } else {
                 let output = podman::run_output(&podman, &args)?;
                 print_success_output(&podman, &output)?;
                 Ok(())
-            } else {
-                Err(podman::exec_replace(&podman, &args))
             }
         }
         LifeMode::Persistent => {
@@ -202,17 +202,17 @@ pub fn run_with_command(
                 create_persistent(&podman, &effective, roots, &hash)?;
             }
 
-            if !profile.interactive {
-                let output = podman::run_capture(&podman, &["start", profile.name.as_str()])?;
-                print!("{output}");
-                Ok(())
-            } else {
+            if profile.interactive {
                 let args = vec![
                     OsString::from("start"),
                     OsString::from("-ai"),
                     profile.name.as_str().into(),
                 ];
                 Err(podman::exec_replace(&podman, &args))
+            } else {
+                let output = podman::run_capture(&podman, &["start", profile.name.as_str()])?;
+                print!("{output}");
+                Ok(())
             }
         }
     }

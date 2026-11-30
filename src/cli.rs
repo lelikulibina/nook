@@ -140,14 +140,14 @@ fn show(profile_name: Option<&str>) -> Result<()> {
         let create_args = lifecycle::build_create_args(&profile, &roots, &hash)?;
         print_command(&create_args);
 
-        let start_args = if !profile.interactive {
-            vec![OsString::from("start"), profile.name.as_str().into()]
-        } else {
+        let start_args = if profile.interactive {
             vec![
                 OsString::from("start"),
                 OsString::from("-ai"),
                 profile.name.as_str().into(),
             ]
+        } else {
+            vec![OsString::from("start"), profile.name.as_str().into()]
         };
         print_command(&start_args);
         eprintln!(
