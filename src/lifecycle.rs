@@ -156,7 +156,7 @@ pub fn list() -> Result<String> {
             "--filter",
             "label=managed-by=nook",
             "--format",
-            "{{.Names}}\t{{.Status}}",
+            "{{.Names}} {{.Status}}",
         ],
     )
 }
