@@ -20,7 +20,7 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use crate::error::{Error, Result};
 
@@ -126,19 +126,33 @@ fn clean_command(program: &Path) -> Command {
 /// [`Error::Tool`], если программа не запустилась или завершилась с ненулевым
 /// кодом (в сообщение попадает её stderr).
 pub fn run_capture(program: &Path, args: &[&str]) -> Result<String> {
-    let name = program.display().to_string();
-    let output = clean_command(program)
-        .args(args)
-        .output()
-        .map_err(|e| Error::tool(&name, format!("не удалось запустить: {e}")))?;
+    let args: Vec<OsString> = args.iter().map(OsString::from).collect();
+    let output = run_output(program, &args)?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::tool(
-            &name,
+            program.display().to_string(),
             format!("завершилась с кодом {}: {}", output.status, stderr.trim()),
         ));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Запускает программу и возвращает полный результат, не интерпретируя код выхода.
+///
+/// Нужен операциям Podman, где ненулевой код является частью протокола
+/// (например, container exists возвращает 1, когда контейнер отсутствует).
+///
+/// # Errors
+///
+/// Возвращает Error::Tool только если процесс не удалось запустить.
+/// Ненулевой код выхода, stdout и stderr остаются в Output для вызывающего кода.
+pub fn run_output(program: &Path, args: &[OsString]) -> Result<Output> {
+    let name = program.display().to_string();
+    clean_command(program)
+        .args(args)
+        .output()
+        .map_err(|e| Error::tool(&name, format!("не удалось запустить: {e}")))
 }
 
 /// Заменяет текущий процесс программой `program` (без shell).

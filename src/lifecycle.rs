@@ -1,7 +1,7 @@
 //! Жизненный цикл контейнеров Podman.
 //!
-//! Что внутри: подготовка команд для persistent-контейнеров, проверка
-//! принадлежности контейнера nook и координация create/start/stop/reset.
+//! Что внутри: session/persistent запуск, проверка принадлежности контейнера
+//! nook, сверка SHA-256 конфигурации, а также list/stop/clean/reset.
 //! Сборка параметров контейнера делегируется модулю command, запуск процессов —
 //! модулю podman.
 //!
@@ -12,23 +12,22 @@
 //!
 //! * Контейнер с тем же именем, но без метки managed-by=nook, считается чужим.
 //!   Его нельзя перезаписывать, останавливать или удалять.
-//! * Для persistent проверяется SHA-256 исходного текста профиля. Изменение
-//!   любого байта требует явного reset.
+//! * Для persistent проверяется SHA-256 точных байтов исходного текста профиля.
+//!   Изменение любого байта требует явного reset.
 //! * Вызовы Podman получают отдельные аргументы, никогда не shell-строку.
-//!
-//! # Ограничения
-//!
-//! На первом подшаге реализованы чистые функции хэширования и подготовки argv
-//! для create. Управление процессами добавляется следующим подшагом.
+//! * clean использует только label-фильтр managed-by=nook и не трогает образы,
+//!   сети или контейнеры других приложений.
 
 use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
 use crate::command;
 use crate::error::{Error, Result};
 use crate::mounts::Roots;
-use crate::profile::{LifeMode, Profile};
+use crate::podman::{self, TRUSTED_DIRS, find_binary};
+use crate::profile::{LifeMode, Profile, ProfileName};
 
 /// Вычисляет SHA-256 точных байтов исходного файла профиля.
 ///
@@ -37,19 +36,19 @@ use crate::profile::{LifeMode, Profile};
 ///
 /// # Пример
 ///
-/// Для одинакового содержимого результат всегда одинаков:
-/// `profile_hash(b"abc")` возвращает SHA-256 строки `abc`.
+/// Для одинакового содержимого результат всегда одинаков: функция возвращает
+/// SHA-256 строки abc для входных байтов abc.
 #[must_use]
 pub fn profile_hash(source: &[u8]) -> String {
     format!("{:x}", Sha256::digest(source))
 }
 
-/// Строит аргументы podman create для persistent-профиля.
+/// Строит аргументы команды создания для persistent-профиля.
 ///
 /// Основа берётся из общего сборщика команды, чтобы параметры безопасности,
-/// ресурсов, сети и монтирований совпадали с run. Отличия жизненного цикла:
-/// подкоманда меняется на create, --rm и --detach не передаются. Для
-/// интерактивного persistent-контейнера сохраняются --interactive/--tty
+/// ресурсов, сети и монтирований совпадали с обычным запуском. Отличия:
+/// подкоманда меняется на create, флаги удаления и detach не передаются. Для
+/// интерактивного persistent-контейнера сохраняются interactive/tty
 /// (они понадобятся при start -ai); при detach = true эти флаги не нужны.
 ///
 /// # Errors
@@ -60,7 +59,7 @@ pub fn profile_hash(source: &[u8]) -> String {
 /// # Security
 ///
 /// Не принимает произвольные флаги Podman: все параметры получены из
-/// проверенного Profile и безопасного сборщика command.
+/// проверенного профиля и безопасного сборщика command.
 pub fn build_create_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>> {
     if profile.mode != LifeMode::Persistent {
         return Err(Error::profile(
@@ -86,4 +85,276 @@ pub fn build_create_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsStrin
         args.retain(|arg| arg != OsStr::new("--interactive") && arg != OsStr::new("--tty"));
     }
     Ok(args)
+}
+
+/// Запускает контейнер в соответствии с режимом жизни профиля.
+///
+/// Для интерактивного session-запуска процесс nook заменяется Podman через
+/// exec; для detach функция возвращается после создания контейнера. Persistent
+/// сначала создаётся при отсутствии, а при повторном запуске проверяются метки.
+///
+/// # Errors
+///
+/// Ошибки поиска Podman, запуска процессов, проверки меток и изменения профиля.
+/// Если интерактивный exec успешен, функция не возвращается.
+///
+/// # Security
+///
+/// Перед повторным использованием persistent-контейнера проверяются метки
+/// managed-by и nook.profile-hash. Контейнер с чужой или отсутствующей меткой
+/// не запускается и не удаляется.
+pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
+    let podman = podman_binary()?;
+    match profile.mode {
+        LifeMode::Session => {
+            let args = command::build_run_args(profile, roots)?;
+            if profile.detach {
+                let output = podman::run_output(&podman, &args)?;
+                print_success_output(&podman, output)?;
+                Ok(())
+            } else {
+                Err(podman::exec_replace(&podman, &args))
+            }
+        }
+        LifeMode::Persistent => {
+            let hash = profile_hash(source.as_bytes());
+            if container_exists(&podman, profile.name.as_str())? {
+                verify_managed(&podman, profile.name.as_str())?;
+                verify_profile_hash(&podman, profile.name.as_str(), &hash)?;
+            } else {
+                create_persistent(&podman, profile, roots, &hash)?;
+            }
+
+            if profile.detach {
+                let output = podman::run_capture(
+                    &podman,
+                    &["start", profile.name.as_str()],
+                )?;
+                print!("{output}");
+                Ok(())
+            } else {
+                let args = vec![
+                    OsString::from("start"),
+                    OsString::from("-ai"),
+                    profile.name.as_str().into(),
+                ];
+                Err(podman::exec_replace(&podman, &args))
+            }
+        }
+    }
+}
+
+/// Выводит контейнеры, принадлежащие nook, вместе со статусом.
+///
+/// # Errors
+///
+/// Если Podman не найден или команда ps завершилась с ошибкой.
+pub fn list() -> Result<String> {
+    let podman = podman_binary()?;
+    podman::run_capture(
+        &podman,
+        &[
+            "ps",
+            "--all",
+            "--filter",
+            "label=managed-by=nook",
+            "--format",
+            "{{.Names}}\t{{.Status}}",
+        ],
+    )
+}
+
+/// Останавливает контейнер только после проверки метки принадлежности.
+///
+/// # Errors
+///
+/// Если контейнер отсутствует, не принадлежит nook или Podman не смог его
+/// остановить. Чужой контейнер никогда не передаётся команде stop.
+pub fn stop(name: &str) -> Result<()> {
+    let name = validated_name(name)?;
+    let podman = podman_binary()?;
+    if !container_exists(&podman, name.as_str())? {
+        return Err(Error::tool(
+            "podman",
+            format!("контейнер «{}» не найден", name.as_str()),
+        ));
+    }
+    verify_managed(&podman, name.as_str())?;
+    podman::run_capture(&podman, &["stop", name.as_str()])?;
+    Ok(())
+}
+
+/// Удаляет только остановленные контейнеры с меткой managed-by=nook.
+///
+/// Podman применяет фильтр на стороне хранилища: команда не перечисляет и не
+/// удаляет контейнеры по именам, полученным из недоверенного вывода.
+///
+/// # Errors
+///
+/// Если Podman не найден или prune завершился с ошибкой.
+pub fn clean() -> Result<String> {
+    let podman = podman_binary()?;
+    podman::run_capture(
+        &podman,
+        &[
+            "container",
+            "prune",
+            "--filter",
+            "label=managed-by=nook",
+            "--force",
+        ],
+    )
+}
+
+/// Удаляет и заново создаёт persistent-контейнер, не запуская его.
+///
+/// Если контейнер с таким именем существует, перед rm проверяется метка
+/// managed-by=nook. Хэш профиля намеренно не сверяется: reset как раз является
+/// явным подтверждением пересоздания после изменения конфигурации.
+///
+/// # Errors
+///
+/// Если профиль не persistent, существующий контейнер чужой или Podman не
+/// смог удалить/создать контейнер.
+pub fn reset(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
+    if profile.mode != LifeMode::Persistent {
+        return Err(Error::profile(
+            profile.name.as_str(),
+            "nook reset применим только к mode = \"persistent\"",
+        ));
+    }
+    let podman = podman_binary()?;
+    let name = profile.name.as_str();
+    if container_exists(&podman, name)? {
+        verify_managed(&podman, name)?;
+        podman::run_capture(&podman, &["rm", "--force", name])?;
+    }
+    let hash = profile_hash(source.as_bytes());
+    create_persistent(&podman, profile, roots, &hash)?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Внутренние операции Podman
+// ---------------------------------------------------------------------------
+
+/// Ищет Podman только в каталогах, которым доверяет podman-модуль.
+fn podman_binary() -> Result<PathBuf> {
+    let dirs: Vec<&Path> = TRUSTED_DIRS.iter().map(Path::new).collect();
+    find_binary("podman", &dirs)
+}
+
+/// Разбирает специальный код возврата container exists.
+///
+/// Код 1 означает «контейнер отсутствует»; прочие ненулевые коды — ошибка
+/// самого Podman или его хранилища.
+fn container_exists(program: &Path, name: &str) -> Result<bool> {
+    let args = vec![
+        OsString::from("container"),
+        OsString::from("exists"),
+        name.into(),
+    ];
+    let output = podman::run_output(program, &args)?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(Error::tool(
+            "podman",
+            format!(
+                "container exists завершился с кодом {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        )),
+    }
+}
+
+/// Проверяет метку managed-by и отклоняет чужой контейнер.
+fn verify_managed(program: &Path, name: &str) -> Result<()> {
+    let value = inspect_label(program, name, "managed-by")?;
+    if value.trim() != "nook" {
+        return Err(Error::tool(
+            "podman",
+            format!(
+                "контейнер «{name}» не принадлежит nook (managed-by = «{}»); он не будет изменён",
+                value.trim()
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Проверяет, что persistent-контейнер создан из текущего текста профиля.
+fn verify_profile_hash(program: &Path, name: &str, expected: &str) -> Result<()> {
+    let actual = inspect_label(program, name, "nook.profile-hash")?;
+    if actual.trim() != expected {
+        return Err(Error::tool(
+            "podman",
+            format!(
+                "конфигурация persistent-контейнера «{name}» изменилась; выполните nook reset {name}"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Читает одну метку через безопасный Go-template, не разбирая общий вывод inspect.
+fn inspect_label(program: &Path, name: &str, key: &str) -> Result<String> {
+    let template = format!("{{{{ index .Config.Labels \"{key}\" }}}}");
+    podman::run_capture(
+        program,
+        &["container", "inspect", "--format", &template, name],
+    )
+}
+
+/// Создаёт persistent-контейнер и добавляет хэш перед аргументом образа.
+fn create_persistent(
+    program: &Path,
+    profile: &Profile,
+    roots: &Roots,
+    hash: &str,
+) -> Result<()> {
+    let mut args = build_create_args(profile, roots)?;
+    let image = OsStr::new(&profile.image);
+    let Some(image_index) = args.iter().position(|arg| arg == image) else {
+        return Err(Error::tool(
+            "podman",
+            "не удалось найти аргумент образа при подготовке create",
+        ));
+    };
+    args.insert(
+        image_index,
+        format!("--label=nook.profile-hash={hash}").into(),
+    );
+    let output = podman::run_output(program, &args)?;
+    ensure_success(program, &output)
+}
+
+/// Проверяет код завершения и возвращает понятную ошибку при неудаче.
+fn ensure_success(program: &Path, output: &std::process::Output) -> Result<()> {
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(Error::tool(
+            program.display().to_string(),
+            format!(
+                "завершилась с кодом {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        ))
+    }
+}
+
+/// Печатает stdout успешной команды, обычно идентификатор созданного контейнера.
+fn print_success_output(program: &Path, output: std::process::Output) -> Result<()> {
+    ensure_success(program, &output)?;
+    print!("{}", String::from_utf8_lossy(&output.stdout));
+    Ok(())
+}
+
+/// Проверяет имя контейнера теми же правилами, что и имя профиля.
+fn validated_name(name: &str) -> Result<ProfileName> {
+    ProfileName::try_from(name.to_owned())
+        .map_err(|reason| Error::profile(name, reason))
 }
