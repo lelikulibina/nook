@@ -56,7 +56,7 @@ fn defaults_are_safe() {
     assert_eq!(p.logs, Logs::Default);
     assert_eq!(p.network.mode, NetworkMode::None);
     assert_eq!(p.security.cap_drop, ["ALL"]);
-    assert!(p.security.cap_add.is_empty());
+    assert_eq!(p.security.cap_add, Vec::<String>::new());
     assert!(p.security.no_new_privileges);
     assert_eq!(p.security.userns, "keep-id");
     assert!(p.mounts.is_empty() && p.tmpfs.is_empty());
