@@ -176,7 +176,7 @@ fn builds_bind_and_tmpfs_arguments_with_safe_mount_flags() {
             "src = \"{pwd}/src\"\n",
             "dst = \"/work\"\n",
             "[[mounts]]\n",
-            "src = \"{pwd}/work\"\n",
+            "src = \"{pwd}\"\n",
             "dst = \"/output\"\n",
             "rw = true\n",
             "relabel = \"private\"\n",
