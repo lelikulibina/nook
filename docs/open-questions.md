@@ -34,4 +34,12 @@
 
 ## Результаты проверок
 
-Пока не проводились.
+### Rootless Podman в GitHub Actions (2026-11-30)
+
+- **Статус: частично проверено; не заменяет проверку целевой связки krun/KVM.** Workflow `46381989948` (`dev-gpt`, commit `86bf51a`) завершился успешно: оба job — Rust checks и Rootless Podman integration — зелёные.
+- Runner: Ubuntu 24.04; Podman `4.9.3+ds1-1ubuntu0.2`, crun `1.14.1-1`, passt `0.0~git20240220.1e6f92b-1`, slirp4netns `1.2.1-1build2`.
+- Подтверждено: `podman info` сообщает `Rootless=true`; контрольный контейнер `alpine:3.20` успешно запущен через `crun`; все 9 тестов `tests/podman_integration.rs` прошли, включая session auto-remove, persistent idempotency, reset после изменения профиля, tmpfs и защиту чужого контейнера.
+- **Ограничение:** Podman 4.9.3 ниже заявленного проектом минимума 5.6. Этот прогон подтверждает совместимость сценариев с конкретным более старым Podman, но не подтверждает минимальную поддерживаемую версию.
+- **Не проверено:** krun/libkrun, доступ к `/dev/kvm`, TSI и достижимость хоста/LAN, `--no-map-gw`, `-T none -U none`, `keep-id` под krun, virtiofs/inotify/SELinux, сетевой bridge/DNS, комбинации tmpfs+bind и `--log-driver=none` на целевой системе.
+
+Результат относится только к CI runner; не переносить его на целевой дистрибутив без отдельной проверки.
