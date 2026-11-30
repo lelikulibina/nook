@@ -1,0 +1,34 @@
+[package]
+name = "nook"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Лаунчер podman-контейнеров из TOML-профилей (изоляция через krun)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "nook"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nook"
+path = "src/main.rs"
+
+# Зависимости добавляются в той фазе, которой они нужны (см. docs/PROGRESS.md):
+#   фаза 1: serde (derive), toml
+#   фаза 2/3: clap (derive)
+#   фаза 5: sha2
+# Остальное (ошибки, версии, домашний каталог, временные каталоги в тестах)
+# делается средствами std, см. docs/open-questions.md, раздел «Решения».
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"

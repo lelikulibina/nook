@@ -1,0 +1,39 @@
+# Журнал прогресса
+
+Источник правды о состоянии разработки. Обновляется после каждого шага и коммитится вместе с кодом.
+План и правила: [`AGENTS.md`](../AGENTS.md). Ветка работы: `dev`.
+
+## Как продолжить после обрыва сессии
+
+1. `git clone https://github.com/lelikulibina/nook && cd nook && git checkout dev`
+2. Прочитать эту страницу и `AGENTS.md` (раздел «Протокол работы и возобновления»).
+3. Взять первый шаг со статусом `todo` (или `blocked`, если блокер снят) из таблицы ниже.
+4. Проверки: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && RUSTDOCFLAGS="-D warnings" cargo doc --no-deps`.
+
+Коммиты шагов имеют префикс `step <ID>:`; `git log --oneline` показывает, что сделано.
+
+## Шаги
+
+| ID | Шаг | Статус | Примечание |
+|---|---|---|---|
+| 0 | Каркас: `Cargo.toml` без зависимостей, файлы `src/` с `//!`, `error.rs`, `AGENTS.md`, `README.md`, `docs/` | done | fmt, clippy, test, doc зелёные |
+| 2a | `mounts.rs`: `{pwd}`/`{home}`, `canonicalize`, проверка вложенности, deny-list; `tests/mounts.rs` | todo | только `std`, проверяется локально |
+| 1 | `profile.rs`: модель профиля, загрузка, проверки схемы; `tests/profile.rs` | blocked | нужны `serde` (derive) и `toml` |
+| 2b | `mounts.rs` (аргументы `--mount`/`--tmpfs`), `network.rs`, `command.rs`, `nook show`; `tests/command.rs` | blocked | зависит от шага 1 и `clap` |
+| 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | todo | разбор версий и поиск бинарей можно на `std`; подкоманда `doctor` требует `cli` |
+| 4 | `lifecycle.rs`: `session`/`persistent`, `list`/`stop`/`clean`/`reset`; `tests/podman_integration.rs` | todo | зависит от шага 2b; интеграционные тесты нужен rootless podman |
+| 5 | `trust.rs`; `tests/trust.rs` | blocked | нужен `sha2` |
+| 6 | Проверка krun и сети на реальной системе | todo | ручная работа, результат в `docs/open-questions.md` |
+| 7 | Документация (`docs/profiles.md`), примеры, CI | todo | |
+
+## Блокер
+
+В сессии, где велась разработка до этой точки, `cargo` не мог скачивать крейты
+(сетевой доступ для установки пакетов выключен в настройках аккаунта; `index.crates.io`
+не резолвится). Поэтому всё, что требует `serde`, `toml`, `clap`, `sha2`, не собиралось и
+не проверялось. Для продолжения шагов 1, 2b, 5 нужен доступ к crates.io (или заранее
+подготовленный `vendor/`).
+
+## Текущее состояние
+
+Последний завершённый шаг: **0**. Следующий: **2a**.
