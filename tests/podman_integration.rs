@@ -74,7 +74,7 @@ fn persistent_create_args_replace_run_and_keep_interactive_flags() {
 fn detached_persistent_create_args_do_not_attach_or_detach_at_create_time() {
     let profile = persistent_profile(true);
     let (roots, directory) = roots("detached-create");
-    let actual = args_as_strings(&build_create_args(&profile, &roots).unwrap());
+    let actual = args_as_strings(&build_create_args(&profile, &roots, "deadbeef").unwrap());
 
     assert_eq!(actual.first().map(String::as_str), Some("create"));
     assert!(!actual.contains(&"--interactive".to_owned()));
