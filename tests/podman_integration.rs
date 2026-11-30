@@ -73,21 +73,13 @@ fn persistent_sleep_profile(name: &str) -> (nook::profile::Profile, String) {
 fn stop_refuses_to_modify_a_container_without_nook_ownership_label() {
     let name = format!("nook-foreign-{}", std::process::id());
     let podman = podman_binary();
-    podman::run_capture(
-        &podman,
-        &["create", "--name", &name, "alpine:3.20", "true"],
-    )
-    .unwrap();
+    podman::run_capture(&podman, &["create", "--name", &name, "alpine:3.20", "true"]).unwrap();
 
     assert!(lifecycle::stop(&name).is_err());
 
     let exists = podman::run_output(
         &podman,
-        &[
-            "container".into(),
-            "exists".into(),
-            name.clone().into(),
-        ],
+        &["container".into(), "exists".into(), name.clone().into()],
     )
     .unwrap();
     assert!(exists.status.success());

@@ -158,10 +158,7 @@ pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
                         println!("контейнер {} уже запущен", profile.name.as_str());
                         return Ok(());
                     }
-                    let args = vec![
-                        OsString::from("attach"),
-                        profile.name.as_str().into(),
-                    ];
+                    let args = vec![OsString::from("attach"), profile.name.as_str().into()];
                     return Err(podman::exec_replace(&podman, &args));
                 }
             } else {
@@ -313,7 +310,13 @@ fn container_exists(program: &Path, name: &str) -> Result<bool> {
 fn container_running(program: &Path, name: &str) -> Result<bool> {
     let value = podman::run_capture(
         program,
-        &["container", "inspect", "--format", "{{.State.Running}}", name],
+        &[
+            "container",
+            "inspect",
+            "--format",
+            "{{.State.Running}}",
+            name,
+        ],
     )?;
     match value.trim() {
         "true" => Ok(true),
