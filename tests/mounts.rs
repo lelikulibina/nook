@@ -11,7 +11,8 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use nook::error::Error;
-use nook::mounts::{Roots, home_from_passwd};
+use nook::mounts::{Roots, build_args, home_from_passwd};
+use nook::profile::{self, Scope};
 
 /// Временная структура каталогов: `work/` (каталог запуска), `home/`, `outside/`.
 struct Sandbox {
@@ -157,4 +158,83 @@ fn home_comes_from_passwd_not_from_environment() {
     );
     assert_eq!(home_from_passwd(passwd, 0), Some(PathBuf::from("/root")));
     assert_eq!(home_from_passwd(passwd, 4242), None);
+}
+
+
+#[test]
+fn builds_bind_and_tmpfs_arguments_with_safe_mount_flags() {
+    let sb = Sandbox::new("arguments");
+    fs::create_dir_all(sb.work().join("src")).unwrap();
+    let roots = sb.roots();
+    let profile = profile::parse(
+        concat!(
+            "name = \"mount-test\"\n",
+            "image = \"alpine:3\"\n",
+            "runtime = \"crun\"\n",
+            "[resources]\n",
+            "memory = \"4g\"\n",
+            "[[mounts]]\n",
+            "src = \"{pwd}/src\"\n",
+            "dst = \"/work\"\n",
+            "[[mounts]]\n",
+            "src = \"{pwd}/work\"\n",
+            "dst = \"/output\"\n",
+            "rw = true\n",
+            "relabel = \"private\"\n",
+            "[[tmpfs]]\n",
+            "dst = \"/tmp\"\n",
+            "size = \"64m\"\n",
+            "[[tmpfs]]\n",
+            "dst = \"/exec\"\n",
+            "size = \"128m\"\n",
+            "exec = true\n",
+        ),
+        Scope::Global,
+    )
+    .unwrap();
+
+    let args = build_args(&profile.mounts, &profile.tmpfs, &roots).unwrap();
+    let actual: Vec<String> = args
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    let first_source = sb.work().join("src");
+    let second_source = sb.work();
+
+    assert_eq!(
+        actual,
+        [
+            "--volume".to_owned(),
+            format!("{}:/work:ro,nosuid,nodev", first_source.display()),
+            "--volume".to_owned(),
+            format!("{}:/output:rw,nosuid,nodev,Z", second_source.display()),
+            "--tmpfs".to_owned(),
+            "/tmp:rw,size=67108864,nosuid,nodev,noexec".to_owned(),
+            "--tmpfs".to_owned(),
+            "/exec:rw,size=134217728,nosuid,nodev".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn rejects_volume_delimiters_in_canonical_host_paths() {
+    let sb = Sandbox::new("volume-delimiter");
+    let comma_path = sb.work().join("with,comma");
+    fs::create_dir_all(&comma_path).unwrap();
+    let roots = sb.roots();
+    let profile = profile::parse(
+        &format!(
+            "name = \"delimiter-test\"\nimage = \"alpine:3\"\nruntime = \"crun\"\n\
+             [resources]\nmemory = \"4g\"\n\
+             [[mounts]]\nsrc = \"{}\"\ndst = \"/data\"\n",
+            comma_path.display()
+        ),
+        Scope::Global,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        build_args(&profile.mounts, &profile.tmpfs, &roots),
+        Err(Error::Mount { .. })
+    ));
 }

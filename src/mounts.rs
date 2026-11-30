@@ -24,11 +24,14 @@
 //! Домашний каталог определяется по uid из `/etc/passwd`, а не из переменной
 //! окружения `$HOME`: её может подменить кто угодно, кто запускает `nook`.
 
+use std::ffi::OsString;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
+use crate::profile::{Mount, Relabel, Tmpfs};
 
 /// Подстановка каталога запуска.
 const PWD: &str = "{pwd}";
@@ -153,6 +156,79 @@ impl Roots {
         }
         Ok(())
     }
+}
+
+// ---------------------------------------------------------------------------
+// Сборка аргументов Podman
+// ---------------------------------------------------------------------------
+
+/// Строит аргументы bind- и tmpfs-монтирований из профиля.
+///
+/// Источник каждого bind-монтирования сначала разрешается через Roots:
+/// canonicalize раскрывает символические ссылки, после чего применяется deny-list.
+/// Для bind используется --volume, поскольку Podman документирует для него
+/// nosuid, nodev и noexec; structured --mount type=bind не предоставляет noexec.
+/// Разделители двоеточие и запятая в host path отклоняются, чтобы путь не мог
+/// изменить структуру аргумента --volume.
+///
+/// Bind всегда получает nosuid,nodev и ro/rw согласно профилю. SELinux relabel
+/// по умолчанию не меняет метки; shared/private преобразуются в z/Z. Tmpfs
+/// получает nosuid,nodev,noexec, а exec=true снимает только noexec.
+///
+/// # Errors
+///
+/// Error::Mount, если источник не существует, выходит за разрешённые пределы,
+/// попадает в deny-list или содержит разделитель синтаксиса --volume.
+///
+/// # Security
+///
+/// Не заменять --volume на --mount type=bind без пересмотра noexec: отсутствие
+/// этой опции ослабляет политику запуска исполняемых файлов с host bind mounts.
+#[must_use]
+pub fn build_args(mounts: &[Mount], tmpfs: &[Tmpfs], roots: &Roots) -> Result<Vec<OsString>> {
+    let mut args = Vec::new();
+
+    for mount in mounts {
+        let source = roots.resolve_source(&mount.src)?;
+        let bytes = source.as_os_str().as_bytes();
+        if bytes.contains(&b':') || bytes.contains(&b',') {
+            return Err(Error::mount(
+                &mount.src,
+                "путь содержит ':' или ',', разделители аргумента --volume; переименуйте каталог",
+            ));
+        }
+
+        let mut options = vec![
+            if mount.rw { "rw" } else { "ro" },
+            "nosuid",
+            "nodev",
+        ];
+        match mount.relabel {
+            Relabel::None => {}
+            Relabel::Shared => options.push("z"),
+            Relabel::Private => options.push("Z"),
+        }
+
+        // Не преобразуем путь в String: OsString сохраняет байты Unix-пути.
+        let mut value = OsString::from(source.as_os_str());
+        value.push(":");
+        value.push(mount.dst.as_str());
+        value.push(":");
+        value.push(options.join(","));
+        args.push("--volume".into());
+        args.push(value);
+    }
+
+    for mount in tmpfs {
+        let mut options = format!("rw,size={},nosuid,nodev", mount.size.bytes());
+        if !mount.exec {
+            options.push_str(",noexec");
+        }
+        args.push("--tmpfs".into());
+        args.push(format!("{}:{options}", mount.dst.as_str()).into());
+    }
+
+    Ok(args)
 }
 
 /// Разрешает путь вида `{pwd}...` или `{home}...` внутри базового каталога.
