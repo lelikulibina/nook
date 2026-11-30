@@ -22,7 +22,7 @@
 //! `nook stop`, `nook clean` и `nook reset`. Локальные профили проекта
 //! подключаются отдельно, после реализации проверки доверия.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -120,24 +120,34 @@ pub fn run() -> ExitCode {
 /// Не принимает произвольный путь от пользователя: это не позволяет подменить
 /// область доверия и обойти ограничения локального профиля.
 fn show(profile_name: &str) -> Result<()> {
-    let (profile, _) = load_global_profile(profile_name)?;
+    let (profile, source) = load_global_profile(profile_name)?;
     let roots = Roots::detect()?;
-    let args = command::build_run_args(&profile, &roots)?;
-
-    // Печатаем копируемую shell-команду, но никогда не передаём её shell.
-    // Каждый аргумент экранируется отдельно, включая пробелы и одинарные кавычки.
-    let mut display = vec!["podman".to_owned()];
-    display.extend(
-        args.iter()
-            .map(|argument| display_argument(argument.as_os_str())),
-    );
-    println!("{}", display.join(" "));
-
     if profile.mode == LifeMode::Persistent {
+        let hash = lifecycle::profile_hash(source.as_bytes());
+        let create_args = lifecycle::build_create_args(&profile, &roots, &hash)?;
+        print_command(&create_args);
+
+        let start_args = if profile.detach {
+            vec![
+                OsString::from("start"),
+                profile.name.as_str().into(),
+            ]
+        } else {
+            vec![
+                OsString::from("start"),
+                OsString::from("-ai"),
+                profile.name.as_str().into(),
+            ]
+        };
+        print_command(&start_args);
         eprintln!(
-            "примечание: для persistent-профиля показаны параметры контейнера; команды create/start сформирует lifecycle"
+            "примечание: это план для нового persistent-контейнера; nook run сначала проверит метки существующего контейнера"
         );
+    } else {
+        let args = command::build_run_args(&profile, &roots)?;
+        print_command(&args);
     }
+
     if profile.network.mode == NetworkMode::Host {
         eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
     }
@@ -234,6 +244,16 @@ fn report(result: Result<()>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Печатает Podman-команду с POSIX-экранированием каждого аргумента.
+fn print_command(args: &[OsString]) {
+    let mut display = vec!["podman".to_owned()];
+    display.extend(
+        args.iter()
+            .map(|argument| display_argument(argument.as_os_str())),
+    );
+    println!("{}", display.join(" "));
 }
 
 /// Преобразует аргумент в безопасное представление для диагностической команды.
