@@ -68,6 +68,21 @@ fn persistent_sleep_profile(name: &str) -> (nook::profile::Profile, String) {
     (profile, source)
 }
 
+fn session_sleep_profile(name: &str) -> (nook::profile::Profile, String) {
+    let source = format!(
+        "name = \"{name}\"\\n\
+         image = \"alpine:3.20\"\\n\
+         command = [\"sleep\", \"1\"]\\n\
+         runtime = \"crun\"\\n\
+         mode = \"session\"\\n\
+         detach = true\\n\
+         [resources]\\n\
+         memory = \"64m\"\\n"
+    );
+    let profile = profile::parse(&source, Scope::Global).unwrap();
+    (profile, source)
+}
+
 #[test]
 #[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
 fn stop_refuses_to_modify_a_container_without_nook_ownership_label() {
@@ -97,8 +112,43 @@ fn detached_persistent_run_is_idempotent_when_container_is_already_running() {
     lifecycle::run(&profile, &source, &roots).unwrap();
     lifecycle::run(&profile, &source, &roots).unwrap();
 
+    let changed_source = format!("{source}\\n# changed after creation");
+    assert!(lifecycle::run(&profile, &changed_source, &roots).is_err());
+    lifecycle::reset(&profile, &changed_source, &roots).unwrap();
+    lifecycle::run(&profile, &changed_source, &roots).unwrap();
+
     lifecycle::stop(&name).unwrap();
     podman::run_capture(&podman, &["rm", "--force", &name]).unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+#[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
+fn detached_session_container_is_removed_after_its_command_exits() {
+    let name = format!("nook-session-{}", std::process::id());
+    let (profile, source) = session_sleep_profile(&name);
+    let (roots, directory) = roots("session-auto-remove");
+    let podman = podman_binary();
+
+    lifecycle::run(&profile, &source, &roots).unwrap();
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let output = podman::run_output(
+            &podman,
+            &["container".into(), "exists".into(), name.clone().into()],
+        )
+        .unwrap();
+        match output.status.code() {
+            Some(1) => break,
+            Some(0) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Some(0) => panic!("session-контейнер не удалился после завершения команды"),
+            other => panic!("неожиданный код container exists: {other:?}"),
+        }
+    }
+
     std::fs::remove_dir_all(directory).unwrap();
 }
 
