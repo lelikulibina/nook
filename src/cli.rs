@@ -128,10 +128,7 @@ fn show(profile_name: &str) -> Result<()> {
         print_command(&create_args);
 
         let start_args = if profile.detach {
-            vec![
-                OsString::from("start"),
-                profile.name.as_str().into(),
-            ]
+            vec![OsString::from("start"), profile.name.as_str().into()]
         } else {
             vec![
                 OsString::from("start"),
