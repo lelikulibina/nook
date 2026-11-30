@@ -69,12 +69,28 @@ pub fn build_args(net: &Network) -> Vec<OsString> {
         NetworkMode::None => args.push("--network=none".into()),
         NetworkMode::Pasta => args.push("--network=pasta".into()),
         NetworkMode::Host => args.push("--network=host".into()),
+        NetworkMode::Bridge if net.join.len() == 1 => {
+            let join = &net.join[0];
+            let mut value = join.name.clone();
+            if let Some(ip) = &join.ip {
+                value.push_str(&format!(":ip={ip}"));
+            }
+            args.push("--network".into());
+            args.push(value.into());
+
+            // --network-alias повторяем для каждого alias. Эта форма безопасна
+            // для нескольких имён, поскольку профиль подключается ровно к одной сети.
+            for alias in &join.aliases {
+                args.push("--network-alias".into());
+                args.push(alias.into());
+            }
+        }
         NetworkMode::Bridge => {
             for join in &net.join {
                 let mut value = join.name.clone();
                 let mut options = Vec::new();
-                if !join.aliases.is_empty() {
-                    options.push(format!("alias={}", join.aliases.join(";")));
+                if let Some(alias) = join.aliases.first() {
+                    options.push(format!("alias={alias}"));
                 }
                 if let Some(ip) = &join.ip {
                     options.push(format!("ip={ip}"));
@@ -108,6 +124,12 @@ fn is_podman_name(name: &str) -> bool {
 fn validate_joins(joins: &[Join]) -> Result<(), String> {
     let mut seen: Vec<&str> = Vec::new();
     for join in joins {
+        if joins.len() > 1 && join.aliases.len() > 1 {
+            return Err(format!(
+                "network.join {}: при подключении нескольких сетей допускается не более одного alias на сеть",
+                join.name
+            ));
+        }
         if !is_podman_name(&join.name) {
             return Err(format!(
                 "network.join: недопустимое имя сети `{}`",
