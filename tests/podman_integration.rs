@@ -93,7 +93,10 @@ fn persistent_hash_label_is_inserted_immediately_before_image_not_name_or_comman
     let actual = args_as_strings(&build_create_args(&profile, &roots, "deadbeef").unwrap());
 
     let image_index = actual.len() - 2;
-    assert_eq!(actual.get(image_index).map(String::as_str), Some("persistent-app"));
+    assert_eq!(
+        actual.get(image_index).map(String::as_str),
+        Some("persistent-app")
+    );
     assert_eq!(
         actual.get(image_index - 1).map(String::as_str),
         Some("--label=nook.profile-hash=deadbeef")
