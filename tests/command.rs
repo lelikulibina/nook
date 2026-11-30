@@ -43,7 +43,12 @@ fn pasta_keeps_host_gateway_unmapped_and_adds_dns_and_ports() {
     );
     assert_eq!(
         args_as_strings(&network::build_args(&profile.network)),
-        ["--network=pasta", "--dns=9.9.9.9", "-p", "127.0.0.1:8080:80"]
+        [
+            "--network=pasta",
+            "--dns=9.9.9.9",
+            "-p",
+            "127.0.0.1:8080:80"
+        ]
     );
 }
 
