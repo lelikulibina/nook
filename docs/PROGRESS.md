@@ -19,10 +19,10 @@
 | 0 | Каркас: `Cargo.toml` без зависимостей, файлы `src/` с `//!`, `error.rs`, `AGENTS.md`, `README.md`, `docs/` | done | fmt, clippy, test, doc зелёные |
 | 2a | `mounts.rs`: `{pwd}`/`{home}`, `canonicalize`, проверка вложенности, deny-list; `tests/mounts.rs` | done | 4 теста (принятие, 21 отклоняемый случай, pwd == home или `/`, разбор passwd); fmt, clippy, test, doc зелёные |
 | 1 | `profile.rs`: модель профиля, загрузка, проверки схемы (+ правила сети в `network.rs`); `tests/profile.rs`; примеры в `examples/profiles/` | done | 8 тестов: примеры, безопасные значения по умолчанию, 22 отклоняемых профиля, `host` только в глобальных, права файла; fmt, clippy, test, doc зелёные |
-| 2b | `mounts.rs` (аргументы `--volume`/`--tmpfs`), `network.rs` (аргументы `--network`/`-p`/`--dns`), `command.rs`, `cli.rs` + `nook show`/`doctor`; `tests/command.rs` | done | `clap` подключён; сборка аргументов и CLI реализованы; CI `c1f7f6f` — fmt, clippy, test, doc зелёные |
-| 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | done | 5 тестов (версии, `+LIBKRUN`, безопасный поиск бинарей). `run_checks` на реальном podman не запускался (его нет в среде разработки); подкоманда `nook doctor` подключается на шаге 2b вместе с `cli` |
-| 4 | `lifecycle.rs`: `session`/`persistent`, `list`/`stop`/`clean`/`reset`; `tests/podman_integration.rs` | todo | зависит от шага 2b; интеграционные тесты нужен rootless podman |
-| 5 | `trust.rs`; `tests/trust.rs` | todo | нужен `sha2` |
+| 2b | `mounts.rs` (аргументы `--volume`/`--tmpfs`), `network.rs` (аргументы `--network`/`-p`/`--dns`), `command.rs`, `cli.rs` + `nook show`/`doctor`; `tests/command.rs` | done | `clap` подключён; сборка аргументов и CLI реализованы; CI `46377714241` — fmt, clippy, test, doc зелёные |
+| 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | done | 5 тестов (версии, `+LIBKRUN`, безопасный поиск бинарей). `run_checks` на реальном podman не запускался (его нет в среде разработки); подкоманда `nook doctor` подключена на шаге 2b |
+| 4 | `lifecycle.rs`: `session`/`persistent`, `list`/`stop`/`clean`/`reset`; `tests/podman_integration.rs` | done | CLI, метки владения и SHA-256 реализованы; сценарии session auto-remove, persistent idempotency/tmpfs/hash drift и foreign-container guard добавлены как `#[ignore]`; CI `46377714241` зелёный, запуск требует rootless Podman и отложен до шага 6 |
+| 5 | `trust.rs`; `tests/trust.rs` | todo | `sha2` 0.10 уже добавлен на шаге 4 для хэша persistent; повторно использовать его для проверки локальных профилей |
 | 6 | Проверка krun и сети на реальной системе | todo | ручная работа, результат в `docs/open-questions.md` |
 | 7 | Документация (`docs/profiles.md`), примеры, CI | todo | |
 
@@ -41,4 +41,4 @@
 
 ## Текущее состояние
 
-Последние завершённые шаги: **0**, **2a**, **1**, **3**, **2b**. Следующий: **4** (`lifecycle`), затем **5** (`trust`).
+Последние завершённые шаги: **0**, **2a**, **1**, **3**, **2b**, **4**. Следующий: **5** (`trust`), затем **6** (проверка на реальной системе).
