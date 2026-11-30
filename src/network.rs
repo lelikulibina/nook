@@ -14,6 +14,7 @@
 //! * `host` разрешён только глобальным профилям ([`Scope::Global`]).
 //! * Имена сетей в `join` не повторяются.
 
+use std::ffi::OsString;
 use std::net::IpAddr;
 
 use crate::profile::{Join, Network, NetworkMode, Scope};
@@ -55,6 +56,46 @@ pub fn validate(net: &Network, scope: Scope) -> Result<(), String> {
             .map_err(|_| format!("network.dns: `{dns}` не IP-адрес"))?;
     }
     net.ports.iter().try_for_each(|port| validate_port(port))
+}
+
+/// Строит аргументы Podman для уже проверенной конфигурации сети.
+///
+/// Для `pasta` не задаются дополнительные флаги: Podman сам включает
+/// `--no-map-gw` и отключает автоматический проброс портов, если он не настроен.
+#[must_use]
+pub fn build_args(net: &Network) -> Vec<OsString> {
+    let mut args = Vec::new();
+    match net.mode {
+        NetworkMode::None => args.push("--network=none".into()),
+        NetworkMode::Pasta => args.push("--network=pasta".into()),
+        NetworkMode::Host => args.push("--network=host".into()),
+        NetworkMode::Bridge => {
+            for join in &net.join {
+                let mut value = join.name.clone();
+                let mut options = Vec::new();
+                if !join.aliases.is_empty() {
+                    options.push(format!("alias={}", join.aliases.join(";")));
+                }
+                if let Some(ip) = &join.ip {
+                    options.push(format!("ip={ip}"));
+                }
+                if !options.is_empty() {
+                    value.push(':');
+                    value.push_str(&options.join(","));
+                }
+                args.push("--network".into());
+                args.push(value.into());
+            }
+        }
+    }
+    for dns in &net.dns {
+        args.push(format!("--dns={dns}").into());
+    }
+    for port in &net.ports {
+        args.push("-p".into());
+        args.push(port.into());
+    }
+    args
 }
 
 /// Имя сети или alias: как имена podman (латиница, цифры, `_`, `.`, `-`, начало — буква или цифра).
