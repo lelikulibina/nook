@@ -60,11 +60,25 @@ pub fn profile_hash(source: &[u8]) -> String {
 ///
 /// Не принимает произвольные флаги Podman: все параметры получены из
 /// проверенного профиля и безопасного сборщика command.
-pub fn build_create_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>> {
+pub fn build_create_args(
+    profile: &Profile,
+    roots: &Roots,
+    hash: &str,
+) -> Result<Vec<OsString>> {
     if profile.mode != LifeMode::Persistent {
         return Err(Error::profile(
             profile.name.as_str(),
             "podman create предназначен только для mode = \"persistent\"",
+        ));
+    }
+    if hash.len() != 64
+        || !hash
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(Error::profile(
+            profile.name.as_str(),
+            "хэш persistent-профиля должен быть 64 строчными шестнадцатеричными символами",
         ));
     }
 
@@ -84,9 +98,27 @@ pub fn build_create_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsStrin
     if profile.detach {
         args.retain(|arg| arg != OsStr::new("--interactive") && arg != OsStr::new("--tty"));
     }
+
+    // Образ расположен непосредственно перед необязательными CMD-аргументами.
+    // Не ищем его по значению: оно может совпадать с именем контейнера,
+    // entrypoint или одним из аргументов команды.
+    let command_len = profile.command.as_ref().map_or(0, Vec::len);
+    let Some(image_index) = args.len().checked_sub(command_len + 1) else {
+        return Err(Error::tool("podman", "не удалось определить позицию образа"));
+    };
+    let image_arg = args.get(image_index).map(OsString::as_os_str);
+    if image_arg != Some(OsStr::new(&profile.image)) {
+        return Err(Error::tool(
+            "podman",
+            "аргумент образа не совпадает с проверенным профилем",
+        ));
+    }
+    args.insert(
+        image_index,
+        format!("--label=nook.profile-hash={hash}").into(),
+    );
     Ok(args)
 }
-
 /// Запускает контейнер в соответствии с режимом жизни профиля.
 ///
 /// Для интерактивного session-запуска процесс nook заменяется Podman через
@@ -306,22 +338,10 @@ fn inspect_label(program: &Path, name: &str, key: &str) -> Result<String> {
 
 /// Создаёт persistent-контейнер и добавляет хэш перед аргументом образа.
 fn create_persistent(program: &Path, profile: &Profile, roots: &Roots, hash: &str) -> Result<()> {
-    let mut args = build_create_args(profile, roots)?;
-    let image = OsStr::new(&profile.image);
-    let Some(image_index) = args.iter().position(|arg| arg == image) else {
-        return Err(Error::tool(
-            "podman",
-            "не удалось найти аргумент образа при подготовке create",
-        ));
-    };
-    args.insert(
-        image_index,
-        format!("--label=nook.profile-hash={hash}").into(),
-    );
+    let args = build_create_args(profile, roots, hash)?;
     let output = podman::run_output(program, &args)?;
     ensure_success(program, &output)
 }
-
 /// Проверяет код завершения и возвращает понятную ошибку при неудаче.
 fn ensure_success(program: &Path, output: &std::process::Output) -> Result<()> {
     if output.status.success() {
