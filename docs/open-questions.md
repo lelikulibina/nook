@@ -20,7 +20,8 @@
 7. Политика SELinux-меток для bind-монтирований под krun.
 8. Порядок монтирования tmpfs поверх подкаталога bind-монтирования.
 9. Актуальные минимальные версии podman, crun/krun, passt/pasta.
-10. Поведение `--log-driver=none` с `-it`, `detach` и `persistent`.
+10. Имена полей шаблона `podman info --format` (`.Host.Security.Rootless`, `.Host.CgroupsVersion`) и каталоги поиска `TRUSTED_DIRS` (`/usr/libexec/podman` и т. п.) на целевом дистрибутиве; фиксированный `PATH=/usr/bin:/bin` для дочерних процессов.
+11. Поведение `--log-driver=none` с `-it`, `detach` и `persistent`.
 
 ## Результаты проверок
 

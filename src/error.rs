@@ -32,9 +32,24 @@ pub enum Error {
         /// Почему путь отклонён и что исправить.
         reason: String,
     },
+    /// Внешняя программа (`podman`, `crun`, ...) не найдена, небезопасна или завершилась с ошибкой.
+    Tool {
+        /// Имя программы.
+        name: String,
+        /// Что пошло не так и что исправить.
+        reason: String,
+    },
 }
 
 impl Error {
+    /// Создаёт ошибку внешней программы.
+    pub(crate) fn tool(name: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::Tool {
+            name: name.into(),
+            reason: reason.into(),
+        }
+    }
+
     /// Создаёт ошибку ввода-вывода с пояснением.
     pub(crate) fn io(context: impl Into<String>, source: io::Error) -> Self {
         Self::Io {
@@ -57,6 +72,7 @@ impl fmt::Display for Error {
         match self {
             Self::Io { context, source } => write!(f, "{context}: {source}"),
             Self::Mount { src, reason } => write!(f, "монтирование `{src}`: {reason}"),
+            Self::Tool { name, reason } => write!(f, "{name}: {reason}"),
         }
     }
 }
@@ -65,7 +81,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io { source, .. } => Some(source),
-            Self::Mount { .. } => None,
+            Self::Mount { .. } | Self::Tool { .. } => None,
         }
     }
 }

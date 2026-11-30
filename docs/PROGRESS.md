@@ -20,7 +20,7 @@
 | 2a | `mounts.rs`: `{pwd}`/`{home}`, `canonicalize`, проверка вложенности, deny-list; `tests/mounts.rs` | done | 4 теста (принятие, 21 отклоняемый случай, pwd == home или `/`, разбор passwd); fmt, clippy, test, doc зелёные |
 | 1 | `profile.rs`: модель профиля, загрузка, проверки схемы; `tests/profile.rs` | blocked | нужны `serde` (derive) и `toml` |
 | 2b | `mounts.rs` (аргументы `--mount`/`--tmpfs`), `network.rs`, `command.rs`, `nook show`; `tests/command.rs` | blocked | зависит от шага 1 и `clap` |
-| 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | todo | разбор версий и поиск бинарей можно на `std`; подкоманда `doctor` требует `cli` |
+| 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | done | 5 тестов (версии, `+LIBKRUN`, безопасный поиск бинарей). `run_checks` на реальном podman не запускался (его нет в среде разработки); подкоманда `nook doctor` подключается на шаге 2b вместе с `cli` |
 | 4 | `lifecycle.rs`: `session`/`persistent`, `list`/`stop`/`clean`/`reset`; `tests/podman_integration.rs` | todo | зависит от шага 2b; интеграционные тесты нужен rootless podman |
 | 5 | `trust.rs`; `tests/trust.rs` | blocked | нужен `sha2` |
 | 6 | Проверка krun и сети на реальной системе | todo | ручная работа, результат в `docs/open-questions.md` |
@@ -36,5 +36,5 @@
 
 ## Текущее состояние
 
-Последний завершённый шаг: **2a**. Следующий доступный без новых зависимостей: **3** (`podman.rs`, `doctor.rs`: поиск бинарей, разбор версий, `/dev/kvm`).
-Шаги 1, 2b, 5 ждут доступа к crates.io (`serde`, `toml`, `clap`, `sha2`).
+Последние завершённые шаги: **2a**, **3**. Следующий: **1** (профиль), затем **2b**, **5**, **4**.
+Шаги 1, 2b, 5 требуют доступа к crates.io (`serde`, `toml`, `clap`, `sha2`): в сессии, где велась разработка, доступ не заработал даже после включения в настройках, нужен новый чат/сессия.
