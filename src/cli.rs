@@ -23,6 +23,7 @@
 //! подключаются отдельно, после реализации проверки доверия.
 
 use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -33,6 +34,7 @@ use crate::error::{Error, Result};
 use crate::lifecycle;
 use crate::mounts::Roots;
 use crate::profile::{self, LifeMode, Logs, NetworkMode, Profile, ProfileName, Scope};
+use crate::trust::{self, TrustOutcome, TrustStatus};
 
 /// Аргументы командной строки nook.
 #[derive(Debug, Parser)]
@@ -52,17 +54,17 @@ struct Cli {
 enum Commands {
     /// Показывает итоговую команду Podman без её выполнения.
     Show {
-        /// Имя профиля из ~/.config/nook/profiles/<имя>.toml.
+        /// Имя глобального профиля; без аргумента используется .nook.toml.
         #[arg(value_name = "PROFILE")]
-        profile: String,
+        profile: Option<String>,
     },
     /// Проверяет наличие и базовую конфигурацию окружения.
     Doctor,
     /// Запускает контейнер по профилю.
     Run {
-        /// Имя глобального профиля.
+        /// Имя глобального профиля; без аргумента используется .nook.toml.
         #[arg(value_name = "PROFILE")]
-        profile: String,
+        profile: Option<String>,
         /// Команда и аргументы, заменяющие CMD профиля (после --).
         #[arg(last = true, value_name = "COMMAND")]
         command: Vec<String>,
@@ -79,9 +81,9 @@ enum Commands {
     Clean,
     /// Пересоздаёт persistent-контейнер по текущему профилю.
     Reset {
-        /// Имя глобального профиля.
+        /// Имя глобального профиля; без аргумента используется .nook.toml.
         #[arg(value_name = "PROFILE")]
-        profile: String,
+        profile: Option<String>,
     },
 }
 
@@ -97,13 +99,14 @@ enum Commands {
 pub fn run() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
-        Commands::Show { profile } => report(show(&profile)),
+        Commands::Show { profile } => report(show(profile.as_deref())),
         Commands::Doctor => run_doctor(),
-        Commands::Run { profile, command } => report(run_profile(&profile, &command)),
+        Commands::Run { profile, command } => report(run_profile(profile.as_deref(), &command)),
         Commands::List => run_list(),
         Commands::Stop { name } => report(lifecycle::stop(&name)),
         Commands::Clean => run_clean(),
-        Commands::Reset { profile } => report(reset_profile(&profile)),
+        Commands::Reset { profile } => report(reset_profile(profile.as_deref())),
+        Commands::Trust { path } => report(run_trust(&path)),
     }
 }
 
@@ -122,8 +125,8 @@ pub fn run() -> ExitCode {
 ///
 /// Не принимает произвольный путь от пользователя: это не позволяет подменить
 /// область доверия и обойти ограничения локального профиля.
-fn show(profile_name: &str) -> Result<()> {
-    let (profile, source) = load_global_profile(profile_name)?;
+fn show(profile_name: Option<&str>) -> Result<()> {
+    let (profile, source, scope, path) = load_selected_profile(profile_name)?;
     let roots = Roots::detect()?;
     if profile.mode == LifeMode::Persistent {
         let hash = lifecycle::profile_hash(source.as_bytes());
@@ -148,6 +151,19 @@ fn show(profile_name: &str) -> Result<()> {
         print_command(&args);
     }
 
+    if matches!(scope, Scope::Local) {
+        match trust::check_profile(&path, &source)? {
+            TrustStatus::Trusted => {}
+            TrustStatus::Untrusted => eprintln!(
+                "предупреждение: локальный профиль ещё не доверен; выполните nook trust {}",
+                path.display()
+            ),
+            TrustStatus::Changed => eprintln!(
+                "предупреждение: локальный профиль изменился после подтверждения; проверьте его и выполните nook trust {}",
+                path.display()
+            ),
+        }
+    }
     if profile.network.mode == NetworkMode::Host {
         eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
     }
@@ -156,40 +172,71 @@ fn show(profile_name: &str) -> Result<()> {
     }
     Ok(())
 }
-
 /// Загружает глобальный профиль и сохраняет точный текст, из которого он разобран.
 ///
 /// Имя проверяется до построения пути, поэтому пользовательский аргумент не
 /// может выйти за пределы каталога профилей.
-fn load_global_profile(profile_name: &str) -> Result<(Profile, String)> {
+fn load_global_profile(profile_name: &str) -> Result<(Profile, String, PathBuf)> {
     let name = ProfileName::try_from(profile_name.to_owned()).map_err(|reason| Error::Profile {
         what: profile_name.to_owned(),
         reason,
     })?;
     let path = profile::profiles_dir()?.join(format!("{}.toml", name.as_str()));
-    profile::load_with_source(&path, Scope::Global)
+    let (profile, source) = profile::load_with_source(&path, Scope::Global)?;
+    Ok((profile, source, path))
 }
 
-/// Запускает профиль, используя один и тот же снимок исходного текста для хэша.
-///
-/// Для persistent это исключает гонку между загрузкой профиля и вычислением
-/// метки конфигурации.
-fn run_profile(profile_name: &str, command: &[String]) -> Result<()> {
-    let (profile, source) = load_global_profile(profile_name)?;
+/// Загружает глобальный профиль по имени или локальный .nook.toml из cwd.
+fn load_selected_profile(
+    profile_name: Option<&str>,
+) -> Result<(Profile, String, Scope, PathBuf)> {
+    if let Some(name) = profile_name {
+        let (profile, source, path) = load_global_profile(name)?;
+        Ok((profile, source, Scope::Global, path))
+    } else {
+        let path = std::env::current_dir()
+            .map_err(|e| Error::io("не удалось определить текущий каталог", e))?
+            .join(".nook.toml");
+        let (profile, source) = profile::load_with_source(&path, Scope::Local)?;
+        Ok((profile, source, Scope::Local, path))
+    }
+}
+fn run_profile(profile_name: Option<&str>, command: &[String]) -> Result<()> {
+    let (profile, source, scope, path) = load_selected_profile(profile_name)?;
+    if matches!(scope, Scope::Local) {
+        trust::require_profile(&path, &source)?;
+    }
     let roots = Roots::detect()?;
     let command_override = (!command.is_empty()).then_some(command);
     lifecycle::run_with_command(&profile, &source, &roots, command_override)
 }
 
-/// Пересоздаёт persistent-контейнер по актуальному глобальному профилю.
-fn reset_profile(profile_name: &str) -> Result<()> {
-    let (profile, source) = load_global_profile(profile_name)?;
+/// Пересоздаёт persistent-контейнер по актуальному профилю.
+fn reset_profile(profile_name: Option<&str>) -> Result<()> {
+    let (profile, source, scope, path) = load_selected_profile(profile_name)?;
+    if matches!(scope, Scope::Local) {
+        trust::require_profile(&path, &source)?;
+    }
     let roots = Roots::detect()?;
     lifecycle::reset(&profile, &source, &roots)?;
     println!("контейнер {} пересоздан", profile.name.as_str());
     Ok(())
 }
 
+/// Явно подтверждает локальный профиль и сообщает, была ли запись новой.
+fn run_trust(path: &Path) -> Result<()> {
+    let outcome = trust::trust_profile(path)?;
+    match outcome {
+        TrustOutcome::Added => println!("профиль {} добавлен в доверенные", path.display()),
+        TrustOutcome::Updated => {
+            println!("доверие к профилю {} обновлено после изменения", path.display());
+        }
+        TrustOutcome::Unchanged => {
+            println!("профиль {} уже доверен без изменений", path.display());
+        }
+    }
+    Ok(())
+}
 /// Печатает список контейнеров nook, включая понятное сообщение для пустого списка.
 fn run_list() -> ExitCode {
     match lifecycle::list() {
