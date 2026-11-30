@@ -28,7 +28,27 @@ use std::ffi::OsString;
 use crate::error::Result;
 use crate::mounts::{self, Roots};
 use crate::network;
-use crate::profile::{LifeMode, Logs, Profile, Runtime};
+use crate::profile::{LifeMode, Logs, NetworkMode, Profile, Runtime};
+
+/// Формирует аргументы выбранного OCI-runtime и его специфичные настройки.
+///
+/// krun использует passt для сетевых режимов pasta и bridge только при явно
+/// заданной аннотации; для остальных сочетаний дополнительных аргументов нет.
+fn build_runtime_args(runtime: Runtime, network: NetworkMode) -> Vec<OsString> {
+    let runtime_name = match runtime {
+        Runtime::Crun => "crun",
+        Runtime::Krun => "krun",
+    };
+    let mut args = vec![format!("--runtime={runtime_name}").into()];
+
+    if runtime == Runtime::Krun
+        && matches!(network, NetworkMode::Pasta | NetworkMode::Bridge)
+    {
+        args.push("--annotation=krun.use_passt=1".into());
+    }
+
+    args
+}
 
 /// Строит полный argv команды podman run из профиля.
 ///
@@ -58,11 +78,7 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
     args.push("--name".into());
     args.push(profile.name.as_str().into());
 
-    let runtime = match profile.runtime {
-        Runtime::Crun => "crun",
-        Runtime::Krun => "krun",
-    };
-    args.push(format!("--runtime={runtime}").into());
+    args.extend(build_runtime_args(profile.runtime, profile.network.mode));
     args.push("--label=managed-by=nook".into());
     if let Some(workdir) = &profile.workdir {
         args.push("--workdir".into());
