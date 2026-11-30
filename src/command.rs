@@ -42,7 +42,6 @@ fn build_runtime_args(runtime: Runtime, network: NetworkMode) -> Vec<OsString> {
     let mut args = vec![format!("--runtime={runtime_name}").into()];
 
     if runtime == Runtime::Krun && matches!(network, NetworkMode::Pasta | NetworkMode::Bridge) {
-    {
         args.push("--annotation=krun.use_passt=1".into());
     }
 
