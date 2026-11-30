@@ -23,15 +23,15 @@ fn args_as_strings(args: &[OsString]) -> Vec<String> {
         .collect()
 }
 
-fn persistent_profile(detach: bool) -> nook::profile::Profile {
-    let detach = if detach { "true" } else { "false" };
+fn persistent_profile(interactive: bool) -> nook::profile::Profile {
+    let interactive = if interactive { "true" } else { "false" };
     let text = format!(
         "name = \"persistent-app\"\n\
          image = \"persistent-app\"\n\
          command = [\"persistent-app\"]\n\
          runtime = \"crun\"\n\
          mode = \"persistent\"\n\
-         detach = {detach}\n\
+         interactive = {interactive}\n\
          [resources]\n\
          memory = \"1g\"\n"
     );
@@ -60,7 +60,7 @@ image = "alpine:3.20"
 command = ["sleep", "60"]
 runtime = "crun"
 mode = "persistent"
-detach = true
+interactive = false
 [resources]
 memory = "64m"
 "#
@@ -122,7 +122,7 @@ fn stop_refuses_to_modify_a_container_without_nook_ownership_label() {
 
 #[test]
 #[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
-fn detached_persistent_run_is_idempotent_when_container_is_already_running() {
+fn noninteractive_persistent_run_is_idempotent_when_container_is_already_running() {
     let name = format!("nook-running-{}", std::process::id());
     let (profile, source) = persistent_sleep_profile(&name);
     let (roots, directory) = roots("persistent-idempotent");
@@ -147,7 +147,7 @@ fn detached_persistent_run_is_idempotent_when_container_is_already_running() {
 
 #[test]
 #[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
-fn detached_session_container_is_removed_after_its_command_exits() {
+fn noninteractive_session_container_is_removed_after_its_command_exits() {
     let name = format!("nook-session-{}", std::process::id());
     let (profile, source) = session_sleep_profile(&name);
     let (roots, directory) = roots("session-auto-remove");
@@ -205,7 +205,7 @@ fn persistent_profile_hash_is_sha256_of_exact_source_bytes() {
 }
 
 #[test]
-fn persistent_create_args_replace_run_and_keep_interactive_flags() {
+fn persistent_create_args_replace_run_and_keep_interactive_flags_by_default() {
     let profile = persistent_profile(false);
     let (roots, directory) = roots("interactive-create");
     let hash = profile_hash(b"persistent source");
@@ -221,9 +221,9 @@ fn persistent_create_args_replace_run_and_keep_interactive_flags() {
 }
 
 #[test]
-fn detached_persistent_create_args_do_not_attach_or_detach_at_create_time() {
+fn noninteractive_persistent_create_args_do_not_attach_or_detach_at_create_time() {
     let profile = persistent_profile(true);
-    let (roots, directory) = roots("detached-create");
+    let (roots, directory) = roots("noninteractive-create");
     let hash = profile_hash(b"persistent source");
     let actual = args_as_strings(&build_create_args(&profile, &roots, &hash).unwrap());
 

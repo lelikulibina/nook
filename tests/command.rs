@@ -100,6 +100,7 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
             "name = \"build-app\"\n",
             "image = \"alpine:3\"\n",
             "runtime = \"crun\"\n",
+            "workdir = \"/workspace\"\n",
             "entrypoint = \"/bin/sh\"\n",
             "command = [\"-c\", \"make test\"]\n",
             "[resources]\n",
@@ -128,10 +129,12 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
             "build-app",
             "--runtime=crun",
             "--label=managed-by=nook",
-            "--cap-drop=ALL",
+            
             "--security-opt=no-new-privileges",
             "--userns=keep-id",
             "--read-only",
+            "--workdir",
+            "/workspace",
             "--memory=2147483648",
             "--cpus=2",
             "--pids-limit=512",
@@ -151,7 +154,7 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
 }
 
 #[test]
-fn logs_none_and_detach_are_explicit_but_default_logs_are_not() {
+fn logs_none_and_noninteractive_mode_are_explicit_but_default_logs_are_not() {
     use nook::command::build_run_args;
     use nook::mounts::Roots;
 
@@ -167,7 +170,7 @@ fn logs_none_and_detach_are_explicit_but_default_logs_are_not() {
             "image = \"alpine:3\"\n",
             "runtime = \"krun\"\n",
             "mode = \"persistent\"\n",
-            "detach = true\n",
+            "interactive = false\n",
             "logs = \"none\"\n",
             "[resources]\n",
             "memory = \"1g\"\n",

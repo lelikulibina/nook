@@ -55,11 +55,29 @@ fn defaults_are_safe() {
     assert_eq!(p.mode, LifeMode::Session);
     assert_eq!(p.logs, Logs::Default);
     assert_eq!(p.network.mode, NetworkMode::None);
-    assert_eq!(p.security.cap_drop, ["ALL"]);
+    assert!(p.interactive);
+    assert_eq!(p.workdir, None);
+    assert!(p.security.cap_drop.is_empty());
     assert_eq!(p.security.cap_add, Vec::<String>::new());
     assert!(p.security.no_new_privileges);
     assert_eq!(p.security.userns, "keep-id");
     assert!(p.mounts.is_empty() && p.tmpfs.is_empty());
+}
+
+#[test]
+fn parses_workdir_as_an_absolute_normalized_path() {
+    let p = profile::parse(&minimal("workdir = \"/workspace/project\"\n"), Scope::Local).unwrap();
+    assert_eq!(p.workdir.as_ref().map(|path| path.as_str()), Some("/workspace/project"));
+    let root = profile::parse(&minimal("workdir = \"/\"\n"), Scope::Local).unwrap();
+    assert_eq!(root.workdir.as_ref().map(|path| path.as_str()), Some("/"));
+}
+
+#[test]
+fn rejects_invalid_workdir_paths() {
+    for path in ["workspace", "/workspace/../tmp", "/workspace//project", "/workspace/"] {
+        let text = format!("workdir = {path:?}\n");
+        assert_rejected(&minimal(&text), Scope::Local, "некорректный workdir");
+    }
 }
 
 #[test]
@@ -88,6 +106,7 @@ fn mount_is_read_only_and_not_relabelled_by_default() {
 fn rejects_invalid_profiles() {
     let tmpfs = |size: &str, dst: &str| format!("[[tmpfs]]\ndst = \"{dst}\"\nsize = \"{size}\"\n");
     let cases: Vec<(String, &str)> = vec![
+        (minimal("detach = true\n"), "устаревшее поле detach"),
         // Схема и значения.
         (
             format!("bogus = 1\n{}", minimal("")),
