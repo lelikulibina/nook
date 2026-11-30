@@ -22,7 +22,8 @@
 //! и управления контейнерами подключаются в фазе жизненного цикла после
 //! реализации lifecycle.
 
-use std::process::{Command as ProcessCommand, ExitCode};
+use std::ffi::OsStr;
+use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
@@ -101,10 +102,11 @@ fn show(profile_name: &str) -> Result<()> {
     let roots = Roots::detect()?;
     let args = command::build_run_args(&profile, &roots)?;
 
-    // Debug-форматтер Command заключает аргументы с пробелами в кавычки.
-    // Это исключительно диагностический вывод: shell здесь не вызывается.
-    let display = ProcessCommand::new("podman").args(args);
-    println!("{display:?}");
+    // Печатаем копируемую shell-команду, но никогда не передаём её shell.
+    // Каждый аргумент экранируется отдельно, включая пробелы и одинарные кавычки.
+    let mut display = vec!["podman".to_owned()];
+    display.extend(args.iter().map(display_argument));
+    println!("{}", display.join(" "));
 
     if profile.network.mode == NetworkMode::Host {
         eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
@@ -139,5 +141,17 @@ fn report(result: Result<()>) -> ExitCode {
             eprintln!("nook: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Преобразует аргумент в безопасное представление для диагностической команды.
+///
+/// UTF-8 значения заключаются в одинарные кавычки с POSIX-экранированием.
+/// Нечитаемый как UTF-8 аргумент показывается через Debug: такой вывод нельзя
+/// без потерь скопировать в shell, но он сохраняет видимое представление пути.
+fn display_argument(argument: &OsStr) -> String {
+    match argument.to_str() {
+        Some(value) => format!("'{}'", value.replace('\'', "'\\''")),
+        None => format!("{argument:?}"),
     }
 }
