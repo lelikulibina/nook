@@ -105,7 +105,7 @@ fn show(profile_name: &str) -> Result<()> {
     // Печатаем копируемую shell-команду, но никогда не передаём её shell.
     // Каждый аргумент экранируется отдельно, включая пробелы и одинарные кавычки.
     let mut display = vec!["podman".to_owned()];
-    display.extend(args.iter().map(display_argument));
+    display.extend(args.iter().map(|argument| display_argument(argument.as_os_str())));
     println!("{}", display.join(" "));
 
     if profile.network.mode == NetworkMode::Host {
