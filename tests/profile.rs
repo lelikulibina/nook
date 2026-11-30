@@ -24,7 +24,6 @@ fn minimal(extra: &str) -> String {
     )
 }
 
-
 /// Минимальный профиль с дополнительными полями верхнего уровня.
 fn minimal_with_top_level(extra: &str) -> String {
     minimal("").replace("[resources]", &format!("{extra}[resources]"))
@@ -81,11 +80,7 @@ fn parses_workdir_as_an_absolute_normalized_path() {
         p.workdir.as_ref().map(profile::WorkdirPath::as_str),
         Some("/workspace/project")
     );
-    let root = profile::parse(
-        &minimal_with_top_level("workdir = \"/\"\n"),
-        Scope::Local,
-    )
-    .unwrap();
+    let root = profile::parse(&minimal_with_top_level("workdir = \"/\"\n"), Scope::Local).unwrap();
     assert_eq!(
         root.workdir.as_ref().map(profile::WorkdirPath::as_str),
         Some("/")
