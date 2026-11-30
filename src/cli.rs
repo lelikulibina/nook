@@ -175,7 +175,9 @@ fn show(profile_name: Option<&str>) -> Result<()> {
         eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
     }
     if !profile.interactive && profile.logs == Logs::None {
-        eprintln!("предупреждение: interactive = false вместе с logs = \"none\" не сохраняет вывод контейнера");
+        eprintln!(
+            "предупреждение: interactive = false вместе с logs = \"none\" не сохраняет вывод контейнера"
+        );
     }
     Ok(())
 }
