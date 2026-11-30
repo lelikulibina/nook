@@ -245,7 +245,8 @@ name = "build-rust"                     # имя контейнера и DNS-и�
 image = "docker.io/library/rust:1"      # лучше закрепить digest: image@sha256:...
 runtime = "krun"                        # krun | crun; без отката
 mode = "session"                        # session (по умолчанию) | persistent
-detach = false
+interactive = true                  # true (по умолчанию): подключить терминал; false: запустить в фоне
+workdir = "/work"                     # необязательно; если нет, используется WORKDIR образа
 logs = "default"                        # default (по умолчанию) | none: журнал контейнера (`podman logs`)
 # entrypoint = "/bin/bash"              # необязательно: заменяет ENTRYPOINT образа (--entrypoint)
 # command = ["/bin/bash"]               # необязательно: аргументы после образа; иначе CMD образа
@@ -288,7 +289,7 @@ size = "8g"
 exec = true                             # нужен для запуска build.rs и т. п.
 
 [security]
-cap_drop = ["ALL"]
+cap_drop = []
 cap_add = []
 no_new_privileges = true
 read_only_rootfs = false
@@ -299,12 +300,15 @@ seccomp = "default"
 ### Правила схемы
 
 - `version`: необязательно; указанная неизвестная версия — ошибка.
+- `interactive`: по умолчанию `true`; передаёт управление контейнеру с `--interactive --tty`. Значение `false` запускает контейнер в фоне с `--detach`; в persistent-режиме используется `start` без `-ai`.
+- `workdir`: необязательный абсолютный нормализованный путь внутри контейнера (`--workdir`); корень `/` допустим. Если поле отсутствует, Podman использует WORKDIR из образа. Старое поле `detach` не поддерживается.
 - `name`: метка RFC 1123 — `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$` (используется как имя контейнера и DNS-имя, поэтому без `_` и `.`). Префиксов к имени не добавляется. Принадлежность контейнера `nook` определяется меткой `managed-by=nook`.
 - `entrypoint` — строка (один исполняемый путь); `command` — массив строк (аргументы без shell-разбора). Оба необязательны; если их нет, действуют `ENTRYPOINT`/`CMD` образа.
 - `[[mounts]]` — только bind-монтирования; `type` не используется. `rw` по умолчанию `false`. `dst` не повторяются между `mounts` и `tmpfs` (tmpfs поверх подкаталога bind-монтирования допустим; порядок монтирования проверить, §10).
 - `tmpfs`: по умолчанию `noexec,nosuid,nodev`; `exec = true` снимает `noexec`. Сумма `size` всех tmpfs должна быть меньше `resources.memory` (в krun tmpfs занимает RAM гостя).
 - `read_only_rootfs` по умолчанию `false` (в обоих режимах есть записываемый слой).
-- `logs`: `default` (по умолчанию) оставляет поведение podman, никаких флагов не добавляется (журнал пишется на диск); `none` отключает журнал контейнера (`--log-driver=none`, вывод идёт только в терминал, `podman logs` ничего не вернёт). Это не логирование самого `nook`. Сочетание `detach = true` и `logs = "none"` разрешено, но `show` предупреждает, что вывод фонового контейнера будет недоступен.
+- `security.cap_drop` по умолчанию пуст: capabilities, заданные образом и runtime, не сбрасываются автоматически. Явно перечисленные значения передаются Podman через `--cap-drop`.
+- `logs`: `default` (по умолчанию) оставляет поведение podman, никаких флагов не добавляется (журнал пишется на диск); `none` отключает журнал контейнера (`--log-driver=none`, вывод идёт только в терминал, `podman logs` ничего не вернёт). Это не логирование самого `nook`. Сочетание `interactive = false` и `logs = "none"` разрешено, но `show` предупреждает, что вывод фонового контейнера будет недоступен.
 - Сеть:
   - `none`, `pasta`, `host`, `bridge` не комбинируются между собой;
   - `bridge` требует хотя бы один `[[network.join]]`; для остальных режимов `network.join` запрещён;
@@ -342,7 +346,7 @@ seccomp = "default"
 
 - Команда: `podman run --rm --name <name> --label managed-by=nook ...`.
 - Контейнер удаляется при выходе; записываемый слой на диске живёт на время сессии; tmpfs стираются.
-- Одиночный интерактивный запуск делается через `exec` (процесс `nook` заменяется `podman`). `detach = true` запускает без `exec` с `-d`.
+- Одиночный интерактивный запуск делается через `exec` (процесс `nook` заменяется `podman`). `interactive = false` запускает без `exec` с `-d`; по умолчанию `interactive = true`, поэтому управление передаётся контейнеру.
 - Одновременно может работать только один экземпляр профиля (имя фиксированное): при конфликте имени выдаётся понятная ошибка.
 - Аргументы после `--` (`nook run build-rust -- cargo build`) заменяют `command`.
 
@@ -351,7 +355,7 @@ seccomp = "default"
 1. `podman container exists <name>`.
 2. Если нет: `podman create --name <name> --label managed-by=nook --label nook.profile-hash=<хэш> ...`.
 3. Если есть: проверить метку `managed-by=nook` (иначе ошибка, чужой контейнер не трогается) и совпадение `nook.profile-hash` с хэшем текущего профиля. При расхождении — ошибка с подсказкой `nook reset <name>`.
-4. `podman start -ai <name>` (через `exec`).
+4. При `interactive = true`: `podman start -ai <name>` (через `exec`). При `interactive = false`: `podman start <name>` без подключения к терминалу.
 
 Следствия:
 - конфигурация (монтирования, сеть, tmpfs, лимиты, `command`, `logs`) фиксируется при `create`;
@@ -385,7 +389,7 @@ seccomp = "default"
 
 ### Фаза 2. Сборка команды и `nook show` (`mounts.rs`, `network.rs`, `command.rs`)
 
-**Задачи:** `mounts.rs` (§7) — подстановки, `canonicalize`, deny-list, аргументы `--mount`/`--tmpfs` (`size`, `mode`, `nosuid,nodev`, `noexec` снимается только `exec = true`); `network.rs` — аргументы для `none` (`--network=none`), `pasta` (`--network=pasta:<опции>` с изоляцией хоста), `host`, `bridge` (по одному `--network <name>[:alias=...,ip=...]` на запись `join`), `-p` для `ports`, `--dns`; `command.rs` — `build_run_args`: базовый hardening (`--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--pids-limit`, `--memory`, `--cpus`, `--userns`, `--read-only` по профилю), `--log-driver=none` при `logs = "none"` (при `default` флаг не добавляется), `--entrypoint`, `command`; команда `show`.
+**Задачи:** `mounts.rs` (§7) — подстановки, `canonicalize`, deny-list, аргументы `--mount`/`--tmpfs` (`size`, `mode`, `nosuid,nodev`, `noexec` снимается только `exec = true`); `network.rs` — аргументы для `none` (`--network=none`), `pasta` (`--network=pasta:<опции>` с изоляцией хоста), `host`, `bridge` (по одному `--network <name>[:alias=...,ip=...]` на запись `join`), `-p` для `ports`, `--dns`; `command.rs` — `build_run_args`: базовый hardening (`--security-opt=no-new-privileges`, `--pids-limit`, `--memory`, `--cpus`, `--userns`, `--read-only` по профилю), `--log-driver=none` при `logs = "none"` (при `default` флаг не добавляется), `--workdir` при наличии `workdir`, `--entrypoint`, `command`; `--cap-drop` только для явно заданных `security.cap_drop`; команда `show`.
 
 **Тесты:** `tests/mounts.rs`, `tests/command.rs` (§4).
 
@@ -405,7 +409,7 @@ seccomp = "default"
 
 ### Фаза 4. Жизненный цикл (`lifecycle.rs`)
 
-**Задачи:** `session` и `persistent` (§8); `detach`; команды `list`, `stop`, `clean`, `reset`; проверка метки `managed-by=nook` (чужой контейнер с тем же именем не трогается); для `persistent` метка и сверка `nook.profile-hash`.
+**Задачи:** `session` и `persistent` (§8); `interactive`; команды `list`, `stop`, `clean`, `reset`; проверка метки `managed-by=nook` (чужой контейнер с тем же именем не трогается); для `persistent` метка и сверка `nook.profile-hash`.
 
 **Тесты:** первые сценарии в `tests/podman_integration.rs` (`#[ignore]`).
 
@@ -431,7 +435,7 @@ seccomp = "default"
 5. Память: tmpfs внутри VM учитывается в гостевой RAM; соотношение `--memory` и размеров tmpfs.
 6. Bridge-сети под krun: связность и DNS по имени контейнера и по `aliases`.
 7. Порядок монтирования tmpfs поверх подкаталога bind-монтирования.
-8. Поведение `--log-driver=none` с интерактивным запуском, `detach` и `persistent`.
+8. Поведение `--log-driver=none` с интерактивным запуском, `interactive = false` и `persistent`.
 
 **Приёмка:** по каждому пункту записан результат. Недоказанные утверждения об изоляции в документацию профилей не попадают.
 
@@ -456,7 +460,7 @@ seccomp = "default"
 7. Политика SELinux-меток для bind-монтирований под krun (по умолчанию `relabel = "none"`).
 8. Порядок монтирования tmpfs поверх подкаталога bind-монтирования.
 9. Актуальные минимальные версии podman, crun/krun, passt/pasta на целевом дистрибутиве.
-10. Как `--log-driver=none` ведёт себя с интерактивным запуском (`-it`), с `detach` и с `persistent` (`start -ai`).
+10. Как `--log-driver=none` ведёт себя с интерактивным запуском (`-it`), с `interactive = false` и с `persistent` (`start -ai`).
 
 ---
 
