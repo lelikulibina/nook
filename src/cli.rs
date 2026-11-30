@@ -28,10 +28,11 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 use crate::command;
+use crate::lifecycle;
 use crate::doctor::{self, Requirements};
 use crate::error::{Error, Result};
 use crate::mounts::Roots;
-use crate::profile::{self, LifeMode, Logs, NetworkMode, ProfileName, Scope};
+use crate::profile::{self, LifeMode, Logs, NetworkMode, Profile, ProfileName, Scope};
 
 /// Аргументы командной строки nook.
 #[derive(Debug, Parser)]
@@ -57,6 +58,28 @@ enum Commands {
     },
     /// Проверяет наличие и базовую конфигурацию окружения.
     Doctor,
+    /// Запускает контейнер по профилю.
+    Run {
+        /// Имя глобального профиля.
+        #[arg(value_name = "PROFILE")]
+        profile: String,
+    },
+    /// Показывает контейнеры, принадлежащие nook.
+    List,
+    /// Останавливает принадлежащий nook контейнер.
+    Stop {
+        /// Имя контейнера.
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
+    /// Удаляет остановленные контейнеры nook.
+    Clean,
+    /// Пересоздаёт persistent-контейнер по текущему профилю.
+    Reset {
+        /// Имя глобального профиля.
+        #[arg(value_name = "PROFILE")]
+        profile: String,
+    },
 }
 
 /// Разбирает CLI и выполняет выбранную подкоманду.
@@ -73,6 +96,11 @@ pub fn run() -> ExitCode {
     match cli.command {
         Commands::Show { profile } => report(show(&profile)),
         Commands::Doctor => run_doctor(),
+        Commands::Run { profile } => report(run_profile(&profile)),
+        Commands::List => run_list(),
+        Commands::Stop { name } => report(lifecycle::stop(&name)),
+        Commands::Clean => run_clean(),
+        Commands::Reset { profile } => report(reset_profile(&profile)),
     }
 }
 
@@ -92,12 +120,7 @@ pub fn run() -> ExitCode {
 /// Не принимает произвольный путь от пользователя: это не позволяет подменить
 /// область доверия и обойти ограничения локального профиля.
 fn show(profile_name: &str) -> Result<()> {
-    let name = ProfileName::try_from(profile_name.to_owned()).map_err(|reason| Error::Profile {
-        what: profile_name.to_owned(),
-        reason,
-    })?;
-    let path = profile::profiles_dir()?.join(format!("{}.toml", name.as_str()));
-    let profile = profile::load(&path, Scope::Global)?;
+    let (profile, _) = load_global_profile(profile_name)?;
     let roots = Roots::detect()?;
     let args = command::build_run_args(&profile, &roots)?;
 
@@ -122,6 +145,69 @@ fn show(profile_name: &str) -> Result<()> {
         eprintln!("предупреждение: detach вместе с logs = \"none\" не сохраняет вывод контейнера");
     }
     Ok(())
+}
+
+
+/// Загружает глобальный профиль и сохраняет точный текст, из которого он разобран.
+///
+/// Имя проверяется до построения пути, поэтому пользовательский аргумент не
+/// может выйти за пределы каталога профилей.
+fn load_global_profile(profile_name: &str) -> Result<(Profile, String)> {
+    let name = ProfileName::try_from(profile_name.to_owned()).map_err(|reason| Error::Profile {
+        what: profile_name.to_owned(),
+        reason,
+    })?;
+    let path = profile::profiles_dir()?.join(format!("{}.toml", name.as_str()));
+    profile::load_with_source(&path, Scope::Global)
+}
+
+/// Запускает профиль, используя один и тот же снимок исходного текста для хэша.
+///
+/// Для persistent это исключает гонку между загрузкой профиля и вычислением
+/// метки конфигурации.
+fn run_profile(profile_name: &str) -> Result<()> {
+    let (profile, source) = load_global_profile(profile_name)?;
+    let roots = Roots::detect()?;
+    lifecycle::run(&profile, &source, &roots)
+}
+
+/// Пересоздаёт persistent-контейнер по актуальному глобальному профилю.
+fn reset_profile(profile_name: &str) -> Result<()> {
+    let (profile, source) = load_global_profile(profile_name)?;
+    let roots = Roots::detect()?;
+    lifecycle::reset(&profile, &source, &roots)?;
+    println!("контейнер {} пересоздан", profile.name.as_str());
+    Ok(())
+}
+
+/// Печатает список контейнеров nook, включая понятное сообщение для пустого списка.
+fn run_list() -> ExitCode {
+    match lifecycle::list() {
+        Ok(output) if output.trim().is_empty() => {
+            println!("контейнеров nook нет");
+            ExitCode::SUCCESS
+        }
+        Ok(output) => {
+            print!("{output}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => report(Err(error)),
+    }
+}
+
+/// Печатает результат очистки остановленных контейнеров nook.
+fn run_clean() -> ExitCode {
+    match lifecycle::clean() {
+        Ok(output) if output.trim().is_empty() => {
+            println!("остановленных контейнеров nook нет");
+            ExitCode::SUCCESS
+        }
+        Ok(output) => {
+            print!("{output}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => report(Err(error)),
+    }
 }
 
 /// Выполняет проверки окружения и печатает построчный отчёт.
