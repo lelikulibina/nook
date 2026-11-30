@@ -12,9 +12,9 @@
 
 use std::ffi::OsString;
 
-use nook::lifecycle::{build_create_args, profile_hash};
+use nook::lifecycle::{self, build_create_args, profile_hash};
 use nook::mounts::Roots;
-use nook::podman;
+use nook::podman::{self, TRUSTED_DIRS, find_binary};
 use nook::profile::{self, Scope};
 
 fn args_as_strings(args: &[OsString]) -> Vec<String> {
@@ -46,6 +46,68 @@ fn roots(test_name: &str) -> (Roots, std::path::PathBuf) {
     std::fs::create_dir_all(&home).unwrap();
     let roots = Roots::new(&root, &home).unwrap();
     (roots, root)
+}
+
+fn podman_binary() -> std::path::PathBuf {
+    let dirs: Vec<_> = TRUSTED_DIRS.iter().map(std::path::Path::new).collect();
+    find_binary("podman", &dirs).unwrap()
+}
+
+fn persistent_sleep_profile(name: &str) -> (nook::profile::Profile, String) {
+    let source = format!(
+        "name = \"{name}\"\\n\
+         image = \"alpine:3.20\"\\n\
+         command = [\"sleep\", \"60\"]\\n\
+         runtime = \"crun\"\\n\
+         mode = \"persistent\"\\n\
+         detach = true\\n\
+         [resources]\\n\
+         memory = \"64m\"\\n"
+    );
+    let profile = profile::parse(&source, Scope::Global).unwrap();
+    (profile, source)
+}
+
+#[test]
+#[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
+fn stop_refuses_to_modify_a_container_without_nook_ownership_label() {
+    let name = format!("nook-foreign-{}", std::process::id());
+    let podman = podman_binary();
+    podman::run_capture(
+        &podman,
+        &["create", "--name", &name, "alpine:3.20", "true"],
+    )
+    .unwrap();
+
+    assert!(lifecycle::stop(&name).is_err());
+
+    let exists = podman::run_output(
+        &podman,
+        &[
+            "container".into(),
+            "exists".into(),
+            name.clone().into(),
+        ],
+    )
+    .unwrap();
+    assert!(exists.status.success());
+    podman::run_capture(&podman, &["rm", "--force", &name]).unwrap();
+}
+
+#[test]
+#[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
+fn detached_persistent_run_is_idempotent_when_container_is_already_running() {
+    let name = format!("nook-running-{}", std::process::id());
+    let (profile, source) = persistent_sleep_profile(&name);
+    let (roots, directory) = roots("persistent-idempotent");
+    let podman = podman_binary();
+
+    lifecycle::run(&profile, &source, &roots).unwrap();
+    lifecycle::run(&profile, &source, &roots).unwrap();
+
+    lifecycle::stop(&name).unwrap();
+    podman::run_capture(&podman, &["rm", "--force", &name]).unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
