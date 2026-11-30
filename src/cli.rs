@@ -63,6 +63,9 @@ enum Commands {
         /// Имя глобального профиля.
         #[arg(value_name = "PROFILE")]
         profile: String,
+        /// Команда и аргументы, заменяющие CMD профиля (после --).
+        #[arg(last = true, value_name = "COMMAND")]
+        command: Vec<String>,
     },
     /// Показывает контейнеры, принадлежащие nook.
     List,
@@ -96,7 +99,7 @@ pub fn run() -> ExitCode {
     match cli.command {
         Commands::Show { profile } => report(show(&profile)),
         Commands::Doctor => run_doctor(),
-        Commands::Run { profile } => report(run_profile(&profile)),
+        Commands::Run { profile, command } => report(run_profile(&profile, &command)),
         Commands::List => run_list(),
         Commands::Stop { name } => report(lifecycle::stop(&name)),
         Commands::Clean => run_clean(),
@@ -171,10 +174,11 @@ fn load_global_profile(profile_name: &str) -> Result<(Profile, String)> {
 ///
 /// Для persistent это исключает гонку между загрузкой профиля и вычислением
 /// метки конфигурации.
-fn run_profile(profile_name: &str) -> Result<()> {
+fn run_profile(profile_name: &str, command: &[String]) -> Result<()> {
     let (profile, source) = load_global_profile(profile_name)?;
     let roots = Roots::detect()?;
-    lifecycle::run(&profile, &source, &roots)
+    let command_override = (!command.is_empty()).then_some(command);
+    lifecycle::run_with_command(&profile, &source, &roots, command_override)
 }
 
 /// Пересоздаёт persistent-контейнер по актуальному глобальному профилю.

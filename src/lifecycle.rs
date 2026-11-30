@@ -135,11 +135,34 @@ pub fn build_create_args(profile: &Profile, roots: &Roots, hash: &str) -> Result
 /// managed-by и nook.profile-hash. Контейнер с чужой или отсутствующей меткой
 /// не запускается и не удаляется.
 pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
+    run_with_command(profile, source, roots, None)
+}
+
+/// Запускает профиль с необязательной заменой CMD из командной строки.
+///
+/// Для session замена действует только на текущий запуск. Для persistent её
+/// можно передать только при первом create: у уже существующего контейнера
+/// команда зафиксирована, поэтому override отклоняется с подсказкой reset.
+///
+/// # Errors
+///
+/// Те же ошибки, что и у run, а также отказ при попытке изменить команду уже
+/// созданного persistent-контейнера.
+pub fn run_with_command(
+    profile: &Profile,
+    source: &str,
+    roots: &Roots,
+    command_override: Option<&[String]>,
+) -> Result<()> {
     let podman = podman_binary()?;
     match profile.mode {
         LifeMode::Session => {
-            let args = command::build_run_args(profile, roots)?;
-            if profile.detach {
+            let mut effective = profile.clone();
+            if let Some(command) = command_override.filter(|command| !command.is_empty()) {
+                effective.command = Some(command.to_vec());
+            }
+            let args = command::build_run_args(&effective, roots)?;
+            if effective.detach {
                 let output = podman::run_output(&podman, &args)?;
                 print_success_output(&podman, &output)?;
                 Ok(())
@@ -152,6 +175,15 @@ pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
             let already_exists = container_exists(&podman, profile.name.as_str())?;
             if already_exists {
                 verify_managed(&podman, profile.name.as_str())?;
+                if command_override.is_some_and(|command| !command.is_empty()) {
+                    return Err(Error::tool(
+                        "podman",
+                        format!(
+                            "команда persistent-контейнера уже зафиксирована; выполните nook reset {}",
+                            profile.name.as_str()
+                        ),
+                    ));
+                }
                 verify_profile_hash(&podman, profile.name.as_str(), &hash)?;
                 if container_running(&podman, profile.name.as_str())? {
                     if profile.detach {
@@ -162,7 +194,11 @@ pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
                     return Err(podman::exec_replace(&podman, &args));
                 }
             } else {
-                create_persistent(&podman, profile, roots, &hash)?;
+                let mut effective = profile.clone();
+                if let Some(command) = command_override.filter(|command| !command.is_empty()) {
+                    effective.command = Some(command.to_vec());
+                }
+                create_persistent(&podman, &effective, roots, &hash)?;
             }
 
             if profile.detach {
@@ -180,7 +216,6 @@ pub fn run(profile: &Profile, source: &str, roots: &Roots) -> Result<()> {
         }
     }
 }
-
 /// Выводит контейнеры, принадлежащие nook, вместе со статусом.
 ///
 /// # Errors
