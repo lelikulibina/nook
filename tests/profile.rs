@@ -24,6 +24,12 @@ fn minimal(extra: &str) -> String {
     )
 }
 
+
+/// Минимальный профиль с дополнительными полями верхнего уровня.
+fn minimal_with_top_level(extra: &str) -> String {
+    minimal("").replace("[resources]", &format!("{extra}[resources]"))
+}
+
 fn assert_rejected(text: &str, scope: Scope, why: &str) {
     let result = profile::parse(text, scope);
     assert!(
@@ -66,12 +72,20 @@ fn defaults_are_safe() {
 
 #[test]
 fn parses_workdir_as_an_absolute_normalized_path() {
-    let p = profile::parse(&minimal("workdir = \"/workspace/project\"\n"), Scope::Local).unwrap();
+    let p = profile::parse(
+        &minimal_with_top_level("workdir = \"/workspace/project\"\n"),
+        Scope::Local,
+    )
+    .unwrap();
     assert_eq!(
         p.workdir.as_ref().map(profile::WorkdirPath::as_str),
         Some("/workspace/project")
     );
-    let root = profile::parse(&minimal("workdir = \"/\"\n"), Scope::Local).unwrap();
+    let root = profile::parse(
+        &minimal_with_top_level("workdir = \"/\"\n"),
+        Scope::Local,
+    )
+    .unwrap();
     assert_eq!(
         root.workdir.as_ref().map(profile::WorkdirPath::as_str),
         Some("/")
@@ -87,7 +101,11 @@ fn rejects_invalid_workdir_paths() {
         "/workspace/",
     ] {
         let text = format!("workdir = {path:?}\n");
-        assert_rejected(&minimal(&text), Scope::Local, "некорректный workdir");
+        assert_rejected(
+            &minimal_with_top_level(&text),
+            Scope::Local,
+            "некорректный workdir",
+        );
     }
 }
 
@@ -117,7 +135,7 @@ fn mount_is_read_only_and_not_relabelled_by_default() {
 fn rejects_invalid_profiles() {
     let tmpfs = |size: &str, dst: &str| format!("[[tmpfs]]\ndst = \"{dst}\"\nsize = \"{size}\"\n");
     let cases: Vec<(String, &str)> = vec![
-        (minimal("detach = true\n"), "устаревшее поле detach"),
+        (minimal_with_top_level("detach = true\n"), "устаревшее поле detach"),
         // Схема и значения.
         (
             format!("bogus = 1\n{}", minimal("")),
