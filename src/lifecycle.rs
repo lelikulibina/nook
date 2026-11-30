@@ -38,7 +38,7 @@ use crate::profile::{LifeMode, Profile};
 /// # Пример
 ///
 /// Для одинакового содержимого результат всегда одинаков:
-/// profile_hash(b"abc") возвращает SHA-256 строки abc.
+/// `profile_hash(b"abc")` возвращает SHA-256 строки `abc`.
 #[must_use]
 pub fn profile_hash(source: &[u8]) -> String {
     format!("{:x}", Sha256::digest(source))
