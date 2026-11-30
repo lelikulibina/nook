@@ -198,11 +198,7 @@ pub fn build_args(mounts: &[Mount], tmpfs: &[Tmpfs], roots: &Roots) -> Result<Ve
             ));
         }
 
-        let mut options = vec![
-            if mount.rw { "rw" } else { "ro" },
-            "nosuid",
-            "nodev",
-        ];
+        let mut options = vec![if mount.rw { "rw" } else { "ro" }, "nosuid", "nodev"];
         match mount.relabel {
             Relabel::None => {}
             Relabel::Shared => options.push("z"),

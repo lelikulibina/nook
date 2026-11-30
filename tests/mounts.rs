@@ -160,7 +160,6 @@ fn home_comes_from_passwd_not_from_environment() {
     assert_eq!(home_from_passwd(passwd, 4242), None);
 }
 
-
 #[test]
 fn builds_bind_and_tmpfs_arguments_with_safe_mount_flags() {
     let sb = Sandbox::new("arguments");
