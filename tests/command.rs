@@ -66,7 +66,12 @@ fn bridge_joins_each_network_with_its_own_options() {
     ));
     assert_eq!(
         args_as_strings(&network::build_args(&profile.network)),
-        ["--network", "build-net:alias=builder,ip=10.77.10.5"]
+        [
+            "--network",
+            "build-net:ip=10.77.10.5",
+            "--network-alias",
+            "builder",
+        ]
     );
 }
 
