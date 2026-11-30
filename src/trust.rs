@@ -88,7 +88,7 @@ impl TrustStore {
         let directory = directory
             .canonicalize()
             .map_err(|e| Error::io("не удалось канонизировать каталог доверия", e))?;
-        validate_private_directory(&directory, current_uid()?)?;
+        validate_directory(&directory, current_uid()?, true)?;
         Ok(Self {
             path: directory.join(STORE_FILE),
         })
