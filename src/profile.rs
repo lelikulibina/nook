@@ -10,8 +10,8 @@
 //!
 //! * Любое неизвестное поле — ошибка (`deny_unknown_fields`): опечатка не должна
 //!   молча отключать защиту.
-//! * Значения по умолчанию безопасные: сеть `none`, `cap_drop = ["ALL"]`,
-//!   монтирования только на чтение.
+//! * Значения по умолчанию: сеть `none`, интерактивный запуск, capabilities
+//!   образа без автоматического сброса, монтирования только на чтение.
 //! * Строки, которые попадут в аргументы `podman` (образ, пути в контейнере,
 //!   имена), проверяются на символы, которые позволили бы внедрить лишние опции
 //!   (запятая в `--mount`, ведущий `-` в имени образа).
@@ -171,6 +171,29 @@ impl TryFrom<String> for ContainerPath {
     }
 }
 
+/// Абсолютный нормализованный путь рабочей директории внутри контейнера.
+/// Корень `/` допустим: в отличие от mount destination он может быть WORKDIR.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct WorkdirPath(String);
+impl WorkdirPath {
+    /// Путь как строка.
+    #[must_use]
+    pub fn as_str(&self) -> &str { &self.0 }
+}
+impl TryFrom<String> for WorkdirPath {
+    type Error = String;
+    fn try_from(value: String) -> std::result::Result<Self, String> {
+        let bad = |why: &str| Err(format!("недопустимый workdir `{value}`: {why}"));
+        let Some(rest) = value.strip_prefix('/') else { return bad("путь должен быть абсолютным"); };
+        if value.chars().any(char::is_control) { return bad("управляющие символы запрещены"); }
+        if !rest.is_empty() && rest.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+            return bad("путь должен быть нормализован (без `.`, `..`, `//` и завершающего `/`)");
+        }
+        Ok(Self(value))
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Перечисления
 // ---------------------------------------------------------------------------
@@ -254,9 +277,13 @@ pub struct Profile {
     /// Режим жизни.
     #[serde(default)]
     pub mode: LifeMode,
-    /// Запуск в фоне (`-d`).
+    /// Передать управление контейнеру (`-it`); по умолчанию `true`.
+    #[serde(default = "default_interactive")]
+    pub interactive: bool,
+    /// Рабочая директория внутри контейнера (`--workdir`). Если не задана,
+    /// используется WORKDIR, указанный в образе.
     #[serde(default)]
-    pub detach: bool,
+    pub workdir: Option<WorkdirPath>,
     /// Журнал контейнера.
     #[serde(default)]
     pub logs: Logs,
@@ -279,6 +306,8 @@ pub struct Profile {
     #[serde(default)]
     pub security: Security,
 }
+
+fn default_interactive() -> bool { true }
 
 /// Лимиты ресурсов.
 #[derive(Debug, Clone, Deserialize)]
@@ -356,7 +385,7 @@ pub struct Tmpfs {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Security {
-    /// Отбрасываемые capabilities (по умолчанию `ALL`).
+    /// Отбрасываемые capabilities (по умолчанию пусто: capabilities образа сохраняются).
     pub cap_drop: Vec<String>,
     /// Добавляемые capabilities (ослабляет защиту, выводится в `show`).
     pub cap_add: Vec<String>,
@@ -373,7 +402,7 @@ pub struct Security {
 impl Default for Security {
     fn default() -> Self {
         Self {
-            cap_drop: vec!["ALL".to_owned()],
+            cap_drop: Vec::new(),
             cap_add: Vec::new(),
             no_new_privileges: true,
             read_only_rootfs: false,

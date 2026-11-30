@@ -3,6 +3,7 @@ version = 1
 name = "build-rust"
 image = "docker.io/library/rust:1"
 runtime = "krun"
+workdir = "/work"
 mode = "session"
 command = ["/bin/bash"]
 

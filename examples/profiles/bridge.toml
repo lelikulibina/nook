@@ -3,6 +3,7 @@ version = 1
 name = "builder"
 image = "docker.io/library/rust:1"
 runtime = "crun"
+workdir = "/work"
 mode = "persistent"
 
 [resources]

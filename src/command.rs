@@ -64,6 +64,10 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
     };
     args.push(format!("--runtime={runtime}").into());
     args.push("--label=managed-by=nook".into());
+    if let Some(workdir) = &profile.workdir {
+        args.push("--workdir".into());
+        args.push(workdir.as_str().into());
+    }
 
     for cap in &profile.security.cap_drop {
         args.push(format!("--cap-drop={cap}").into());
@@ -90,11 +94,11 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
         args.push(format!("--pids-limit={pids}").into());
     }
 
-    if profile.detach {
-        args.push("--detach".into());
-    } else {
+    if profile.interactive {
         args.push("--interactive".into());
         args.push("--tty".into());
+    } else {
+        args.push("--detach".into());
     }
     if profile.logs == Logs::None {
         args.push("--log-driver=none".into());

@@ -75,7 +75,7 @@ image = "alpine:3.20"
 command = ["sleep", "1"]
 runtime = "crun"
 mode = "session"
-detach = true
+interactive = false
 [resources]
 memory = "64m"
 "#
@@ -91,7 +91,7 @@ image = "alpine:3.20"
 command = ["sh", "-c", "{command}"]
 runtime = "crun"
 mode = "persistent"
-detach = true
+interactive = false
 [resources]
 memory = "64m"
 [[tmpfs]]
@@ -206,7 +206,7 @@ fn persistent_profile_hash_is_sha256_of_exact_source_bytes() {
 
 #[test]
 fn persistent_create_args_replace_run_and_keep_interactive_flags_by_default() {
-    let profile = persistent_profile(false);
+    let profile = persistent_profile(true);
     let (roots, directory) = roots("interactive-create");
     let hash = profile_hash(b"persistent source");
     let actual = args_as_strings(&build_create_args(&profile, &roots, &hash).unwrap());
@@ -222,7 +222,7 @@ fn persistent_create_args_replace_run_and_keep_interactive_flags_by_default() {
 
 #[test]
 fn noninteractive_persistent_create_args_do_not_attach_or_detach_at_create_time() {
-    let profile = persistent_profile(true);
+    let profile = persistent_profile(false);
     let (roots, directory) = roots("noninteractive-create");
     let hash = profile_hash(b"persistent source");
     let actual = args_as_strings(&build_create_args(&profile, &roots, &hash).unwrap());

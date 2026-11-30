@@ -49,7 +49,7 @@ pub fn profile_hash(source: &[u8]) -> String {
 /// ресурсов, сети и монтирований совпадали с обычным запуском. Отличия:
 /// подкоманда меняется на create, флаги удаления и detach не передаются. Для
 /// интерактивного persistent-контейнера сохраняются interactive/tty
-/// (они понадобятся при start -ai); при detach = true эти флаги не нужны.
+/// (они понадобятся при start -ai); при interactive = false эти флаги не нужны.
 ///
 /// # Errors
 ///
@@ -91,7 +91,7 @@ pub fn build_create_args(profile: &Profile, roots: &Roots, hash: &str) -> Result
     *first = "create".into();
 
     args.retain(|arg| arg != OsStr::new("--rm") && arg != OsStr::new("--detach"));
-    if profile.detach {
+    if !profile.interactive {
         args.retain(|arg| arg != OsStr::new("--interactive") && arg != OsStr::new("--tty"));
     }
 
@@ -121,7 +121,7 @@ pub fn build_create_args(profile: &Profile, roots: &Roots, hash: &str) -> Result
 /// Запускает контейнер в соответствии с режимом жизни профиля.
 ///
 /// Для интерактивного session-запуска процесс nook заменяется Podman через
-/// exec; для detach функция возвращается после создания контейнера. Persistent
+/// exec; для interactive = false функция возвращается после создания контейнера. Persistent
 /// сначала создаётся при отсутствии, а при повторном запуске проверяются метки.
 ///
 /// # Errors
@@ -162,7 +162,7 @@ pub fn run_with_command(
                 effective.command = Some(command.to_vec());
             }
             let args = command::build_run_args(&effective, roots)?;
-            if effective.detach {
+            if !effective.interactive {
                 let output = podman::run_output(&podman, &args)?;
                 print_success_output(&podman, &output)?;
                 Ok(())
@@ -186,7 +186,7 @@ pub fn run_with_command(
                 }
                 verify_profile_hash(&podman, profile.name.as_str(), &hash)?;
                 if container_running(&podman, profile.name.as_str())? {
-                    if profile.detach {
+                    if !profile.interactive {
                         println!("контейнер {} уже запущен", profile.name.as_str());
                         return Ok(());
                     }
@@ -201,7 +201,7 @@ pub fn run_with_command(
                 create_persistent(&podman, &effective, roots, &hash)?;
             }
 
-            if profile.detach {
+            if !profile.interactive {
                 let output = podman::run_capture(&podman, &["start", profile.name.as_str()])?;
                 print!("{output}");
                 Ok(())

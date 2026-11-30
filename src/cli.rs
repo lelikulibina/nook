@@ -140,7 +140,7 @@ fn show(profile_name: Option<&str>) -> Result<()> {
         let create_args = lifecycle::build_create_args(&profile, &roots, &hash)?;
         print_command(&create_args);
 
-        let start_args = if profile.detach {
+        let start_args = if !profile.interactive {
             vec![OsString::from("start"), profile.name.as_str().into()]
         } else {
             vec![
@@ -174,7 +174,7 @@ fn show(profile_name: Option<&str>) -> Result<()> {
     if profile.network.mode == NetworkMode::Host {
         eprintln!("предупреждение: сеть host снимает сетевую изоляцию контейнера");
     }
-    if profile.detach && profile.logs == Logs::None {
+    if !profile.interactive && profile.logs == Logs::None {
         eprintln!("предупреждение: detach вместе с logs = \"none\" не сохраняет вывод контейнера");
     }
     Ok(())

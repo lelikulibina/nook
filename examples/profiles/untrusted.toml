@@ -3,6 +3,7 @@ version = 1
 name = "untrusted"
 image = "docker.io/library/alpine:3"
 runtime = "krun"
+workdir = "/work"
 logs = "none"
 
 [resources]
