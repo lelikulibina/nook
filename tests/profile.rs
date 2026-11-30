@@ -67,14 +67,22 @@ fn defaults_are_safe() {
 #[test]
 fn parses_workdir_as_an_absolute_normalized_path() {
     let p = profile::parse(&minimal("workdir = \"/workspace/project\"\n"), Scope::Local).unwrap();
-    assert_eq!(p.workdir.as_ref().map(|path| path.as_str()), Some("/workspace/project"));
+    assert_eq!(
+        p.workdir.as_ref().map(|path| path.as_str()),
+        Some("/workspace/project")
+    );
     let root = profile::parse(&minimal("workdir = \"/\"\n"), Scope::Local).unwrap();
     assert_eq!(root.workdir.as_ref().map(|path| path.as_str()), Some("/"));
 }
 
 #[test]
 fn rejects_invalid_workdir_paths() {
-    for path in ["workspace", "/workspace/../tmp", "/workspace//project", "/workspace/"] {
+    for path in [
+        "workspace",
+        "/workspace/../tmp",
+        "/workspace//project",
+        "/workspace/",
+    ] {
         let text = format!("workdir = {path:?}\n");
         assert_rejected(&minimal(&text), Scope::Local, "некорректный workdir");
     }

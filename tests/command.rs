@@ -129,7 +129,6 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
             "build-app",
             "--runtime=crun",
             "--label=managed-by=nook",
-            
             "--security-opt=no-new-privileges",
             "--userns=keep-id",
             "--read-only",

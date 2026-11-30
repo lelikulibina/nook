@@ -172,6 +172,7 @@ impl TryFrom<String> for ContainerPath {
 }
 
 /// Абсолютный нормализованный путь рабочей директории внутри контейнера.
+///
 /// Корень `/` допустим: в отличие от mount destination он может быть WORKDIR.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "String")]
@@ -179,15 +180,25 @@ pub struct WorkdirPath(String);
 impl WorkdirPath {
     /// Путь как строка.
     #[must_use]
-    pub fn as_str(&self) -> &str { &self.0 }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 impl TryFrom<String> for WorkdirPath {
     type Error = String;
     fn try_from(value: String) -> std::result::Result<Self, String> {
         let bad = |why: &str| Err(format!("недопустимый workdir `{value}`: {why}"));
-        let Some(rest) = value.strip_prefix('/') else { return bad("путь должен быть абсолютным"); };
-        if value.chars().any(char::is_control) { return bad("управляющие символы запрещены"); }
-        if !rest.is_empty() && rest.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+        let Some(rest) = value.strip_prefix('/') else {
+            return bad("путь должен быть абсолютным");
+        };
+        if value.chars().any(char::is_control) {
+            return bad("управляющие символы запрещены");
+        }
+        if !rest.is_empty()
+            && rest
+                .split('/')
+                .any(|part| part.is_empty() || part == "." || part == "..")
+        {
             return bad("путь должен быть нормализован (без `.`, `..`, `//` и завершающего `/`)");
         }
         Ok(Self(value))
@@ -307,7 +318,9 @@ pub struct Profile {
     pub security: Security,
 }
 
-fn default_interactive() -> bool { true }
+fn default_interactive() -> bool {
+    true
+}
 
 /// Лимиты ресурсов.
 #[derive(Debug, Clone, Deserialize)]
