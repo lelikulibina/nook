@@ -340,7 +340,7 @@ fn ensure_success(program: &Path, output: &std::process::Output) -> Result<()> {
 
 /// Печатает stdout успешной команды, обычно идентификатор созданного контейнера.
 fn print_success_output(program: &Path, output: &std::process::Output) -> Result<()> {
-    ensure_success(program, &output)?;
+    ensure_success(program, output)?;
     print!("{}", String::from_utf8_lossy(&output.stdout));
     Ok(())
 }
