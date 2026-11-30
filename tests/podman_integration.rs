@@ -76,7 +76,8 @@ fn persistent_create_args_replace_run_and_keep_interactive_flags() {
 fn detached_persistent_create_args_do_not_attach_or_detach_at_create_time() {
     let profile = persistent_profile(true);
     let (roots, directory) = roots("detached-create");
-    let actual = args_as_strings(&build_create_args(&profile, &roots, "deadbeef").unwrap());
+    let hash = profile_hash(b"persistent source");
+    let actual = args_as_strings(&build_create_args(&profile, &roots, &hash).unwrap());
 
     assert_eq!(actual.first().map(String::as_str), Some("create"));
     assert!(!actual.contains(&"--interactive".to_owned()));
@@ -91,7 +92,8 @@ fn detached_persistent_create_args_do_not_attach_or_detach_at_create_time() {
 fn persistent_hash_label_is_inserted_immediately_before_image_not_name_or_command() {
     let profile = persistent_profile(false);
     let (roots, directory) = roots("hash-label-position");
-    let actual = args_as_strings(&build_create_args(&profile, &roots, "deadbeef").unwrap());
+    let hash = profile_hash(b"persistent source");
+    let actual = args_as_strings(&build_create_args(&profile, &roots, &hash).unwrap());
 
     let image_index = actual.len() - 2;
     assert_eq!(
