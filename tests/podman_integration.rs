@@ -83,6 +83,25 @@ fn session_sleep_profile(name: &str) -> (nook::profile::Profile, String) {
     (profile, source)
 }
 
+fn persistent_tmpfs_profile(name: &str) -> (nook::profile::Profile, String) {
+    let command = "if [ -e /var/tmp/nook-persistent-marker ]; then test ! -e /tmp/nook-volatile-marker || exit 42; else touch /var/tmp/nook-persistent-marker; fi; touch /tmp/nook-volatile-marker";
+    let source = format!(
+        "name = \"{name}\"\\n\
+         image = \"alpine:3.20\"\\n\
+         command = [\"sh\", \"-c\", \"{command}\"]\\n\
+         runtime = \"crun\"\\n\
+         mode = \"persistent\"\\n\
+         detach = true\\n\
+         [resources]\\n\
+         memory = \"64m\"\\n\
+         [[tmpfs]]\\n\
+         dst = \"/tmp\"\\n\
+         size = \"16m\"\\n"
+    );
+    let profile = profile::parse(&source, Scope::Global).unwrap();
+    (profile, source)
+}
+
 #[test]
 #[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
 fn stop_refuses_to_modify_a_container_without_nook_ownership_label() {
@@ -149,6 +168,26 @@ fn detached_session_container_is_removed_after_its_command_exits() {
         }
     }
 
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+#[ignore = "requires rootless Podman and a pre-pulled alpine:3.20 image"]
+fn persistent_rootfs_survives_restart_but_tmpfs_is_recreated() {
+    let name = format!("nook-tmpfs-{}", std::process::id());
+    let (profile, source) = persistent_tmpfs_profile(&name);
+    let (roots, directory) = roots("persistent-tmpfs");
+    let podman = podman_binary();
+
+    lifecycle::run(&profile, &source, &roots).unwrap();
+    let first_exit = podman::run_capture(&podman, &["wait", &name]).unwrap();
+    assert_eq!(first_exit.trim(), "0");
+
+    lifecycle::run(&profile, &source, &roots).unwrap();
+    let second_exit = podman::run_capture(&podman, &["wait", &name]).unwrap();
+    assert_eq!(second_exit.trim(), "0");
+
+    podman::run_capture(&podman, &["rm", "--force", &name]).unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
 
