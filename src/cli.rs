@@ -341,7 +341,7 @@ mod tests {
         };
 
         assert_eq!(profile, None);
-        assert!(command.is_empty());
+        assert_eq!(command, Vec::<String>::new());
     }
 
     #[test]
