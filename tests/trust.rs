@@ -29,7 +29,9 @@ fn profile_source(name: &str) -> String {
         "name = \"{name}\"\n\
          image = \"alpine:3.20\"\n\
          runtime = \"crun\"\n\
-         mode = \"session\"\n"
+         mode = \"session\"\n\
+         [resources]\n\
+         memory = \"1g\"\n"
     )
 }
 
