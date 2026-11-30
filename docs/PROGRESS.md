@@ -22,7 +22,7 @@
 | 2b | `mounts.rs` (аргументы `--volume`/`--tmpfs`), `network.rs` (аргументы `--network`/`-p`/`--dns`), `command.rs`, `cli.rs` + `nook show`/`doctor`; `tests/command.rs` | done | `clap` подключён; сборка аргументов и CLI реализованы; CI `46377714241` — fmt, clippy, test, doc зелёные |
 | 3 | `podman.rs`, `doctor.rs` (версии, KVM, `podman info`); `tests/doctor.rs` | done | 5 тестов (версии, `+LIBKRUN`, безопасный поиск бинарей). `run_checks` на реальном podman не запускался (его нет в среде разработки); подкоманда `nook doctor` подключена на шаге 2b |
 | 4 | `lifecycle.rs`: `session`/`persistent`, `list`/`stop`/`clean`/`reset`; `tests/podman_integration.rs` | done | CLI, метки владения и SHA-256 реализованы; сценарии session auto-remove, persistent idempotency/tmpfs/hash drift и foreign-container guard добавлены как `#[ignore]`; CI `46377714241` зелёный, запуск требует rootless Podman и отложен до шага 6 |
-| 5 | `trust.rs`; `tests/trust.rs` | todo | `sha2` 0.10 уже добавлен на шаге 4 для хэша persistent; повторно использовать его для проверки локальных профилей |
+| 5 | `trust.rs`; `tests/trust.rs` | done | `nook trust`, локальный `.nook.toml` для `show`/`run`/`reset`; путь + SHA-256, повторное подтверждение при изменении; CI `46380141035` — fmt, clippy, test, doc зелёные |
 | 6 | Проверка krun и сети на реальной системе | todo | ручная работа, результат в `docs/open-questions.md` |
 | 7 | Документация (`docs/profiles.md`), примеры, CI | todo | |
 
@@ -41,4 +41,4 @@
 
 ## Текущее состояние
 
-Последние завершённые шаги: **0**, **2a**, **1**, **3**, **2b**, **4**. Следующий: **5** (`trust`), затем **6** (проверка на реальной системе).
+Последние завершённые шаги: **0**, **2a**, **1**, **3**, **2b**, **4**, **5**. Следующий: **6** (проверка Podman/krun на реальной системе), затем **7** (документация и финальная CI-проверка).
