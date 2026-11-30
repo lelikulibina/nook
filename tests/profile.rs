@@ -198,6 +198,22 @@ fn accepts_valid_network_settings() {
 }
 
 #[test]
+fn load_with_source_returns_the_exact_text_that_was_validated() {
+    let dir = std::env::temp_dir().join(format!("nook-profile-source-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("app.toml");
+    let source = minimal("# comment retained in source snapshot\n");
+    fs::write(&file, &source).unwrap();
+
+    let (profile, loaded_source) = profile::load_with_source(&file, Scope::Local).unwrap();
+
+    assert_eq!(profile.name.as_str(), "app");
+    assert_eq!(loaded_source, source);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn global_profile_must_not_be_writable_by_others() {
     use std::os::unix::fs::PermissionsExt;
 
