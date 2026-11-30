@@ -90,5 +90,5 @@ fn run_output_preserves_nonzero_exit_status_for_caller() {
     let output = podman::run_output(std::path::Path::new("/usr/bin/false"), &[]).unwrap();
 
     assert_eq!(output.status.code(), Some(1));
-    assert!(output.stdout.is_empty());
+    assert_eq!(output.stdout, Vec::<u8>::new());
 }
