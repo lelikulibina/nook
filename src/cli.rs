@@ -131,7 +131,7 @@ pub fn run() -> ExitCode {
 /// # Security
 ///
 /// Для локального профиля используется только фиксированное имя .nook.toml в
-/// cwd; его ограничения Scope::Local применяются до построения Podman argv.
+/// cwd; его ограничения `Scope::Local` применяются до построения Podman argv.
 fn show(profile_name: Option<&str>) -> Result<()> {
     let (profile, source, scope, path) = load_selected_profile(profile_name)?;
     let roots = Roots::detect()?;
