@@ -195,9 +195,7 @@ fn load_global_profile(profile_name: &str) -> Result<(Profile, String, PathBuf)>
 }
 
 /// Загружает глобальный профиль по имени или локальный .nook.toml из cwd.
-fn load_selected_profile(
-    profile_name: Option<&str>,
-) -> Result<(Profile, String, Scope, PathBuf)> {
+fn load_selected_profile(profile_name: Option<&str>) -> Result<(Profile, String, Scope, PathBuf)> {
     if let Some(name) = profile_name {
         let (profile, source, path) = load_global_profile(name)?;
         Ok((profile, source, Scope::Global, path))
@@ -237,7 +235,10 @@ fn run_trust(path: &Path) -> Result<()> {
     match outcome {
         TrustOutcome::Added => println!("профиль {} добавлен в доверенные", path.display()),
         TrustOutcome::Updated => {
-            println!("доверие к профилю {} обновлено после изменения", path.display());
+            println!(
+                "доверие к профилю {} обновлено после изменения",
+                path.display()
+            );
         }
         TrustOutcome::Unchanged => {
             println!("профиль {} уже доверен без изменений", path.display());
