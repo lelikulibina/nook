@@ -59,7 +59,7 @@ fn persistent_profile_hash_is_sha256_of_exact_source_bytes() {
 fn persistent_create_args_replace_run_and_keep_interactive_flags() {
     let profile = persistent_profile(false);
     let (roots, directory) = roots("interactive-create");
-    let actual = args_as_strings(&build_create_args(&profile, &roots).unwrap());
+    let actual = args_as_strings(&build_create_args(&profile, &roots, "deadbeef").unwrap());
 
     assert_eq!(actual.first().map(String::as_str), Some("create"));
     assert!(actual.contains(&"--interactive".to_owned()));
@@ -81,6 +81,23 @@ fn detached_persistent_create_args_do_not_attach_or_detach_at_create_time() {
     assert!(!actual.contains(&"--tty".to_owned()));
     assert!(!actual.contains(&"--detach".to_owned()));
     assert!(!actual.contains(&"--rm".to_owned()));
+
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn persistent_hash_label_is_inserted_immediately_before_image_not_name_or_command() {
+    let profile = persistent_profile(false);
+    let (roots, directory) = roots("hash-label-position");
+    let actual = args_as_strings(&build_create_args(&profile, &roots, "deadbeef").unwrap());
+
+    let image_index = actual.len() - 2;
+    assert_eq!(actual.get(image_index).map(String::as_str), Some("persistent-app"));
+    assert_eq!(
+        actual.get(image_index - 1).map(String::as_str),
+        Some("--label=nook.profile-hash=deadbeef")
+    );
+    assert_eq!(actual.last().map(String::as_str), Some("persistent-app"));
 
     std::fs::remove_dir_all(directory).unwrap();
 }
