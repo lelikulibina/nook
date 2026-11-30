@@ -455,7 +455,7 @@ pub fn profiles_dir() -> Result<PathBuf> {
 }
 
 /// Проверяет, что путь не доступен на запись группе и остальным и принадлежит root или вам.
-fn check_not_writable_by_others(path: &Path) -> std::result::Result<(), String> {
+pub(crate) fn check_not_writable_by_others(path: &Path) -> std::result::Result<(), String> {
     let meta =
         fs::metadata(path).map_err(|e| format!("не удалось прочитать {}: {e}", path.display()))?;
     if meta.permissions().mode() & 0o022 != 0 {
