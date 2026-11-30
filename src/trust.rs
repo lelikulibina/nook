@@ -60,7 +60,7 @@ pub enum TrustOutcome {
 ///
 /// Публичный конструктор с явным каталогом нужен интеграционным тестам и
 /// позволяет проверять формат/права без изменения пользовательского состояния.
-/// Для приложения используется только default_store.
+/// Для приложения используется только `default_store`.
 #[derive(Debug, Clone)]
 pub struct TrustStore {
     path: PathBuf,
@@ -118,7 +118,7 @@ impl TrustStore {
 
     /// Явно подтверждает текущую версию локального профиля.
     ///
-    /// Профиль должен называться .nook.toml, проходить схему Scope::Local и не
+    /// Профиль должен называться .nook.toml, проходить схему `Scope::Local` и не
     /// быть доступным на запись группе/остальным. Существующая запись обновляется
     /// только по прямому вызову этой функции.
     ///
@@ -519,6 +519,11 @@ fn current_uid() -> Result<u32> {
 }
 
 /// Открывает стандартное хранилище, если оно существует; иначе профиль не доверен.
+///
+/// # Errors
+///
+/// Если существующее хранилище повреждено, имеет небезопасные права или не
+/// удаётся проверить путь/права локального профиля.
 pub fn check_profile(profile_path: &Path, source: &str) -> Result<TrustStatus> {
     match TrustStore::existing_default()? {
         Some(store) => store.check_profile(profile_path, source),
@@ -527,11 +532,21 @@ pub fn check_profile(profile_path: &Path, source: &str) -> Result<TrustStatus> {
 }
 
 /// Явно подтверждает локальный профиль в стандартном пользовательском хранилище.
+///
+/// # Errors
+///
+/// Если профиль не проходит локальную схему, имеет небезопасные права или
+/// хранилище нельзя безопасно создать/обновить.
 pub fn trust_profile(profile_path: &Path) -> Result<TrustOutcome> {
     TrustStore::default_store()?.trust_profile(profile_path)
 }
 
 /// Требует подтверждения локального профиля перед запуском.
+///
+/// # Errors
+///
+/// Если профиль не подтверждён, изменился после подтверждения или хранилище
+/// доверия повреждено/недоступно.
 pub fn require_profile(profile_path: &Path, source: &str) -> Result<()> {
     match check_profile(profile_path, source)? {
         TrustStatus::Trusted => Ok(()),
