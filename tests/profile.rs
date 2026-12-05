@@ -78,7 +78,7 @@ fn defaults_are_safe() {
 fn parses_optional_memlock_shm_size_and_stop_timeout() {
     let text = minimal_with_top_level("stop_timeout = 45\n").replace(
         "memory = \"4g\"",
-        "memory = \"4g\"\nmemlock = \"65536:131072\"\nshm_size = \"768m\""
+        "memory = \"4g\"\nmemlock = \"65536:131072\"\nshm_size = \"768m\"",
     );
     let p = profile::parse(&text, Scope::Global).unwrap();
 
