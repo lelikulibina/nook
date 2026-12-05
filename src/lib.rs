@@ -15,6 +15,7 @@
 //! | [`profile`] | модель профиля, загрузка, проверки схемы |
 //! | [`mounts`] | `{pwd}`/`{home}`, `canonicalize`, deny-list, аргументы монтирований |
 //! | [`network`] | правила режимов сети и аргументы сети |
+//! | [`runtime`] | аргументы OCI-runtime и его сетевые аннотации |
 //! | [`command`] | сборка полного списка аргументов `podman` (чистая функция) |
 //! | [`lifecycle`] | режимы `session` и `persistent`, `list`/`stop`/`clean`/`reset` |
 //! | [`doctor`] | проверка окружения: бинари, версии, KVM, `podman info` |
@@ -56,6 +57,7 @@ pub mod error;
 pub mod lifecycle;
 pub mod mounts;
 pub mod network;
+pub mod runtime;
 pub mod podman;
 pub mod profile;
 pub mod trust;
