@@ -625,9 +625,8 @@ impl Profile {
             if shm_size.trim() != shm_size {
                 return Err(self.invalid("resources.shm_size не должен содержать пробелы по краям"));
             }
-            ByteSize::try_from(shm_size.clone()).map_err(|error| {
-                self.invalid(format!("resources.shm_size: {error}"))
-            })?;
+            ByteSize::try_from(shm_size.clone())
+                .map_err(|error| self.invalid(format!("resources.shm_size: {error}")))?;
         }
 
         // В krun tmpfs занимает RAM гостя, поэтому сумма должна помещаться в память.
