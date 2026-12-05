@@ -605,7 +605,12 @@ impl Profile {
             return Err(self.invalid("resources.pids_limit должен быть больше нуля"));
         }
         if let Some(memlock) = &self.resources.memlock {
-            let valid_limit = |limit: &str| limit == "-1" || limit.parse::<u64>().is_ok();
+            let valid_limit = |limit: &str| {
+                limit == "-1"
+                    || (!limit.is_empty()
+                        && limit.bytes().all(|byte| byte.is_ascii_digit())
+                        && limit.parse::<u64>().is_ok())
+            };
             let valid = memlock.split_once(":").is_some_and(|(soft, hard)| {
                 !hard.contains(":") && valid_limit(soft) && valid_limit(hard)
             });
