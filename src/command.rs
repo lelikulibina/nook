@@ -28,25 +28,8 @@ use std::ffi::OsString;
 use crate::error::Result;
 use crate::mounts::{self, Roots};
 use crate::network;
-use crate::profile::{LifeMode, Logs, NetworkMode, Profile, Runtime};
-
-/// Формирует аргументы выбранного OCI-runtime и его специфичные настройки.
-///
-/// krun использует passt для сетевых режимов pasta и bridge только при явно
-/// заданной аннотации; для остальных сочетаний дополнительных аргументов нет.
-fn build_runtime_args(runtime: Runtime, network: NetworkMode) -> Vec<OsString> {
-    let runtime_name = match runtime {
-        Runtime::Crun => "crun",
-        Runtime::Krun => "krun",
-    };
-    let mut args = vec![format!("--runtime={runtime_name}").into()];
-
-    if runtime == Runtime::Krun && matches!(network, NetworkMode::Pasta | NetworkMode::Bridge) {
-        args.push("--annotation=krun.use_passt=1".into());
-    }
-
-    args
-}
+use crate::profile::{LifeMode, Logs, Profile};
+use crate::runtime;
 
 /// Строит полный argv команды podman run из профиля.
 ///
@@ -76,7 +59,7 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
     args.push("--name".into());
     args.push(profile.name.as_str().into());
 
-    args.extend(build_runtime_args(profile.runtime, profile.network.mode));
+    args.extend(runtime::build_args(profile.runtime, profile.network.mode));
     args.push("--label=managed-by=nook".into());
     if let Some(workdir) = &profile.workdir {
         args.push("--workdir".into());
@@ -95,7 +78,9 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
     if profile.security.seccomp != "default" {
         args.push(format!("--security-opt=seccomp={}", profile.security.seccomp).into());
     }
-    args.push(format!("--userns={}", profile.security.userns).into());
+    if let Some(userns) = &profile.security.userns {
+        args.push(format!("--userns={userns}").into());
+    }
     if profile.security.read_only_rootfs {
         args.push("--read-only".into());
     }
@@ -120,6 +105,14 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
     if let Some(entrypoint) = &profile.entrypoint {
         args.push("--entrypoint".into());
         args.push(entrypoint.into());
+    }
+
+    for device in &profile.devices {
+        args.push("--device".into());
+        args.push(device.into());
+    }
+    for (key, value) in &profile.environments {
+        args.push(format!("--env={key}={value}").into());
     }
 
     args.extend(mounts::build_args(&profile.mounts, &profile.tmpfs, roots)?);
