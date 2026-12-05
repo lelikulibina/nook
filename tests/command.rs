@@ -111,7 +111,6 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
             "memlock = \"65536:131072\"\n",
             "shm_size = \"768m\"\n",
             "[security]\n",
-            "[security]\n",
             "read_only_rootfs = true\n",
             "[network]\n",
             "mode = \"pasta\"\n",
