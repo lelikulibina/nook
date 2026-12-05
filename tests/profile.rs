@@ -83,7 +83,10 @@ fn parses_optional_memlock_shm_size_and_stop_timeout() {
     let p = profile::parse(&text, Scope::Global).unwrap();
 
     assert_eq!(p.resources.memlock.as_deref(), Some("65536:131072"));
-    assert_eq!(p.resources.shm_size.map(profile::ByteSize::bytes), Some(768 << 20));
+    assert_eq!(
+        p.resources.shm_size.map(profile::ByteSize::bytes),
+        Some(768 << 20)
+    );
     assert_eq!(p.stop_timeout, Some(45));
 
     let unlimited = minimal("memlock = \"-1:-1\"\n");
