@@ -65,8 +65,44 @@ fn defaults_are_safe() {
     assert_eq!(p.security.cap_drop, Vec::<String>::new());
     assert_eq!(p.security.cap_add, Vec::<String>::new());
     assert!(p.security.no_new_privileges);
-    assert_eq!(p.security.userns, "keep-id");
+    assert_eq!(p.security.userns, None);
+    assert!(p.devices.is_empty());
+    assert!(p.environments.is_empty());
     assert!(p.mounts.is_empty() && p.tmpfs.is_empty());
+}
+
+#[test]
+fn parses_devices_and_environment_variables() {
+    let p = profile::parse(
+        &minimal_with_top_level(
+            "devices = [\"/dev/kvm\", \"/dev/dri/renderD128\"]\n[environments]\nRUST_LOG = \"debug\"\nCARGO_HOME = \"/cache/cargo\"\n",
+        ),
+        Scope::Global,
+    )
+    .unwrap();
+
+    assert_eq!(p.devices, ["/dev/kvm", "/dev/dri/renderD128"]);
+    assert_eq!(p.environments.get("RUST_LOG").map(String::as_str), Some("debug"));
+    assert_eq!(p.environments.get("CARGO_HOME").map(String::as_str), Some("/cache/cargo"));
+}
+
+#[test]
+fn rejects_invalid_devices_and_environment_names() {
+    for device in ["/dev", "/dev/../etc/passwd", "/dev//kvm", "/dev/kvm:container", "/etc/passwd"] {
+        let text = minimal_with_top_level(&format!("devices = [{device:?}]\\n"));
+        assert_rejected(&text, Scope::Global, "некорректный путь устройства");
+    }
+
+    for key in ["", "BAD-KEY", "1INVALID", "HAS SPACE"] {
+        let text = minimal_with_top_level(&format!("[environments]\\n{key:?} = \"value\"\\n"));
+        assert_rejected(&text, Scope::Global, "некорректное имя переменной окружения");
+    }
+
+    assert_rejected(
+        &minimal("devices = [\"/dev/kvm\"]\\n"),
+        Scope::Global,
+        "устройства несовместимы с network none",
+    );
 }
 
 #[test]

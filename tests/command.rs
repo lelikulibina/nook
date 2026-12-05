@@ -132,7 +132,6 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
             "--workdir",
             "/workspace",
             "--security-opt=no-new-privileges",
-            "--userns=keep-id",
             "--read-only",
             "--memory=2147483648",
             "--cpus=2",
@@ -150,6 +149,63 @@ fn builds_complete_session_command_with_hardening_resources_and_overrides() {
         ]
     );
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn adds_each_device_and_environment_as_a_separate_podman_argument() {
+    use nook::command::build_run_args;
+    use nook::mounts::Roots;
+
+    let root = std::env::temp_dir().join(format!("nook-command-devices-{}", std::process::id()));
+    let work = root.join("work");
+    let home = root.join("home");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let roots = Roots::new(&work, &home).unwrap();
+    let profile = profile::parse(
+        concat!(
+            "name = \"device-app\"\\n",
+            "image = \"alpine:3\"\\n",
+            "runtime = \"crun\"\\n",
+            "devices = [\"/dev/kvm\", \"/dev/dri/renderD128\"]\\n",
+            "[resources]\\n",
+            "memory = \"2g\"\\n",
+            "[network]\\n",
+            "mode = \"pasta\"\\n",
+            "[environments]\\n",
+            "RUST_LOG = \"debug\"\\n",
+            "CARGO_HOME = \"/cache/cargo\"\\n",
+        ),
+        Scope::Global,
+    )
+    .unwrap();
+
+    let args = args_as_strings(&build_run_args(&profile, &roots).unwrap());
+    let device = args.iter().position(|arg| arg == "--device").unwrap();
+    assert_eq!(&args[device..device + 4], ["--device", "/dev/kvm", "--device", "/dev/dri/renderD128"]);
+    assert!(args.contains(&"--env=RUST_LOG=debug".to_owned()));
+    assert!(args.contains(&"--env=CARGO_HOME=/cache/cargo".to_owned()));
+
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn runtime_module_builds_runtime_and_network_specific_arguments() {
+    use nook::profile::{NetworkMode, Runtime};
+    use nook::runtime::build_args;
+
+    assert_eq!(
+        args_as_strings(&build_args(Runtime::Krun, NetworkMode::Pasta)),
+        ["--runtime=krun", "--annotation=krun.use_passt=1"]
+    );
+    assert_eq!(
+        args_as_strings(&build_args(Runtime::Krun, NetworkMode::None)),
+        ["--runtime=krun"]
+    );
+    assert_eq!(
+        args_as_strings(&build_args(Runtime::Crun, NetworkMode::Bridge)),
+        ["--runtime=crun"]
+    );
 }
 
 #[test]
