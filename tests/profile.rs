@@ -73,13 +73,18 @@ fn defaults_are_safe() {
 
 #[test]
 fn parses_devices_and_environment_variables() {
-    let p = profile::parse(
-        &minimal_with_top_level(
-            "devices = [\"/dev/kvm\", \"/dev/dri/renderD128\"]\n[environments]\nRUST_LOG = \"debug\"\nCARGO_HOME = \"/cache/cargo\"\n",
-        ),
-        Scope::Global,
-    )
-    .unwrap();
+    let text = concat!(
+        "name = \"app\"\n",
+        "image = \"docker.io/library/alpine:3\"\n",
+        "runtime = \"crun\"\n",
+        "devices = [\"/dev/kvm\", \"/dev/dri/renderD128\"]\n",
+        "[resources]\n",
+        "memory = \"4g\"\n",
+        "[environments]\n",
+        "RUST_LOG = \"debug\"\n",
+        "CARGO_HOME = \"/cache/cargo\"\n",
+    );
+    let p = profile::parse(text, Scope::Global).unwrap();
 
     assert_eq!(p.devices, ["/dev/kvm".to_owned(), "/dev/dri/renderD128".to_owned()]);
     assert_eq!(p.environments.get("RUST_LOG").map(String::as_str), Some("debug"));
@@ -94,7 +99,7 @@ fn rejects_invalid_devices_and_environment_names() {
     }
 
     for key in ["", "BAD-KEY", "1INVALID", "HAS SPACE"] {
-        let text = minimal_with_top_level(&format!("[environments]\n{key:?} = \"value\"\n"));
+        let text = minimal(&format!("[environments]\n{key:?} = \"value\"\n"));
         assert_rejected(&text, Scope::Global, "некорректное имя переменной окружения");
     }
 
