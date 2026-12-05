@@ -182,7 +182,10 @@ fn adds_each_device_and_environment_as_a_separate_podman_argument() {
 
     let args = args_as_strings(&build_run_args(&profile, &roots).unwrap());
     let device = args.iter().position(|arg| arg == "--device").unwrap();
-    assert_eq!(&args[device..device + 4], ["--device", "/dev/kvm", "--device", "/dev/dri/renderD128"]);
+    assert_eq!(
+        &args[device..device + 4],
+        ["--device", "/dev/kvm", "--device", "/dev/dri/renderD128"]
+    );
     assert!(args.contains(&"--env=RUST_LOG=debug".to_owned()));
     assert!(args.contains(&"--env=CARGO_HOME=/cache/cargo".to_owned()));
 
