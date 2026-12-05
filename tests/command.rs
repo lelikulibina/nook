@@ -209,6 +209,36 @@ fn runtime_module_builds_runtime_and_network_specific_arguments() {
 }
 
 #[test]
+fn explicit_userns_is_forwarded_but_absence_is_not() {
+    use nook::command::build_run_args;
+    use nook::mounts::Roots;
+
+    let root = std::env::temp_dir().join(format!("nook-userns-{}", std::process::id()));
+    let work = root.join("work");
+    let home = root.join("home");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let roots = Roots::new(&work, &home).unwrap();
+    let profile = profile::parse(
+        concat!(
+            "name = \"userns-app\"\n",
+            "image = \"alpine:3\"\n",
+            "runtime = \"crun\"\n",
+            "[resources]\n",
+            "memory = \"2g\"\n",
+            "[security]\n",
+            "userns = \"keep-id\"\n",
+        ),
+        Scope::Global,
+    )
+    .unwrap();
+
+    let args = args_as_strings(&build_run_args(&profile, &roots).unwrap());
+    assert!(args.contains(&"--userns=keep-id".to_owned()));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn logs_none_and_noninteractive_mode_are_explicit_but_default_logs_are_not() {
     use nook::command::build_run_args;
     use nook::mounts::Roots;
