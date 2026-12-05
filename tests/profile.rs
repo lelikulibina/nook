@@ -68,6 +68,9 @@ fn defaults_are_safe() {
     assert_eq!(p.security.userns, None);
     assert_eq!(p.devices, Vec::<String>::new());
     assert_eq!(p.environments, std::collections::BTreeMap::new());
+    assert_eq!(p.resources.memlock, None);
+    assert_eq!(p.resources.shm_size, None);
+    assert_eq!(p.stop_timeout, None);
     assert!(p.mounts.is_empty() && p.tmpfs.is_empty());
 }
 
