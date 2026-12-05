@@ -641,22 +641,24 @@ impl Profile {
                 )));
             };
             if relative.is_empty()
-                || device.chars().any(|c| c.is_control() || c == ':' || c == ',')
+                || device
+                    .chars()
+                    .any(|c| c.is_control() || c == ':' || c == ',')
                 || relative
                     .split('/')
                     .any(|part| part.is_empty() || part == "." || part == "..")
             {
                 return Err(self.invalid(format!(
-                    "devices: недопустимый путь `{device}` (ожидается нормализованный путь внутри /dev без :, , и управляющих символов)"
+                    "devices: недопустимый путь `{device}` (ожидается нормализованный путь внутри /dev без двоеточия, запятой и управляющих символов)"
                 )));
             }
         }
 
         for (key, value) in &self.environments {
             let mut bytes = key.bytes();
-            let first_valid = bytes.next().is_some_and(|b| {
-                b.is_ascii_alphabetic() || b == b'_'
-            });
+            let first_valid = bytes
+                .next()
+                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_');
             if !first_valid
                 || !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 || value.contains('\0')
