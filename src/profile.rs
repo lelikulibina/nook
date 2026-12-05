@@ -347,7 +347,7 @@ pub struct Resources {
     pub memlock: Option<String>,
     /// Размер `/dev/shm` (`--shm-size`).
     #[serde(default)]
-    pub shm_size: Option<ByteSize>,
+    pub shm_size: Option<String>,
 }
 
 /// Настройки сети.
@@ -619,6 +619,15 @@ impl Profile {
                     "resources.memlock должен иметь формат SOFT:HARD, где каждый лимит — неотрицательное целое число или -1",
                 ));
             }
+        }
+
+        if let Some(shm_size) = &self.resources.shm_size {
+            if shm_size.trim() != shm_size {
+                return Err(self.invalid("resources.shm_size не должен содержать пробелы по краям"));
+            }
+            ByteSize::try_from(shm_size.clone()).map_err(|error| {
+                self.invalid(format!("resources.shm_size: {error}"))
+            })?;
         }
 
         // В krun tmpfs занимает RAM гостя, поэтому сумма должна помещаться в память.

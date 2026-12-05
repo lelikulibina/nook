@@ -96,8 +96,8 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
         args.push("--ulimit".into());
         args.push(format!("memlock={memlock}").into());
     }
-    if let Some(shm_size) = profile.resources.shm_size {
-        args.push(format!("--shm-size={}", shm_size.bytes()).into());
+    if let Some(shm_size) = &profile.resources.shm_size {
+        args.push(format!("--shm-size={shm_size}").into());
     }
     if let Some(stop_timeout) = profile.stop_timeout {
         args.push(format!("--stop-timeout={stop_timeout}").into());
