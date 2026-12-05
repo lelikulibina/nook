@@ -171,7 +171,7 @@ fn adds_each_device_and_environment_as_a_separate_podman_argument() {
             "[resources]\n",
             "memory = \"2g\"\n",
             "[network]\n",
-            "mode = \"pasta\"\n",
+            "mode = \"none\"\n",
             "[environments]\n",
             "RUST_LOG = \"debug\"\n",
             "CARGO_HOME = \"/cache/cargo\"\n",
@@ -186,6 +186,7 @@ fn adds_each_device_and_environment_as_a_separate_podman_argument() {
         &args[device..device + 4],
         ["--device", "/dev/kvm", "--device", "/dev/dri/renderD128"]
     );
+    assert!(args.contains(&"--network=none".to_owned()));
     assert!(args.contains(&"--env=RUST_LOG=debug".to_owned()));
     assert!(args.contains(&"--env=CARGO_HOME=/cache/cargo".to_owned()));
 
