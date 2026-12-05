@@ -66,8 +66,8 @@ fn defaults_are_safe() {
     assert_eq!(p.security.cap_add, Vec::<String>::new());
     assert!(p.security.no_new_privileges);
     assert_eq!(p.security.userns, None);
-    assert!(p.devices.is_empty());
-    assert!(p.environments.is_empty());
+    assert_eq!(p.devices, Vec::<String>::new());
+    assert_eq!(p.environments, std::collections::BTreeMap::new());
     assert!(p.mounts.is_empty() && p.tmpfs.is_empty());
 }
 
