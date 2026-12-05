@@ -1,0 +1,17 @@
+# Пример проброса устройства и переменных окружения без сети.
+# Убедитесь, что /dev/kvm существует и доступен текущему пользователю.
+version = 1
+name = "device-tools"
+image = "docker.io/library/alpine:3"
+runtime = "crun"
+devices = ["/dev/kvm"]
+
+[resources]
+memory = "2g"
+
+[network]
+mode = "none"
+
+[environments]
+RUST_LOG = "debug"
+TOOL_HOME = "/var/lib/tool"
