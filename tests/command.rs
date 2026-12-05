@@ -164,17 +164,17 @@ fn adds_each_device_and_environment_as_a_separate_podman_argument() {
     let roots = Roots::new(&work, &home).unwrap();
     let profile = profile::parse(
         concat!(
-            "name = \"device-app\"\\n",
-            "image = \"alpine:3\"\\n",
-            "runtime = \"crun\"\\n",
-            "devices = [\"/dev/kvm\", \"/dev/dri/renderD128\"]\\n",
-            "[resources]\\n",
-            "memory = \"2g\"\\n",
-            "[network]\\n",
-            "mode = \"pasta\"\\n",
-            "[environments]\\n",
-            "RUST_LOG = \"debug\"\\n",
-            "CARGO_HOME = \"/cache/cargo\"\\n",
+            "name = \"device-app\"\n",
+            "image = \"alpine:3\"\n",
+            "runtime = \"crun\"\n",
+            "devices = [\"/dev/kvm\", \"/dev/dri/renderD128\"]\n",
+            "[resources]\n",
+            "memory = \"2g\"\n",
+            "[network]\n",
+            "mode = \"pasta\"\n",
+            "[environments]\n",
+            "RUST_LOG = \"debug\"\n",
+            "CARGO_HOME = \"/cache/cargo\"\n",
         ),
         Scope::Global,
     )
