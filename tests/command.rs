@@ -280,6 +280,9 @@ fn logs_none_and_noninteractive_mode_are_explicit_but_default_logs_are_not() {
     assert!(!actual.contains(&"--interactive".to_owned()));
     assert!(!actual.contains(&"--tty".to_owned()));
     assert!(!actual.contains(&"--rm".to_owned()));
+    assert!(!actual.contains(&"--ulimit".to_owned()));
+    assert!(!actual.iter().any(|arg| arg.starts_with("--shm-size=")));
+    assert!(!actual.iter().any(|arg| arg.starts_with("--stop-timeout=")));
     std::fs::remove_dir_all(root).unwrap();
 }
 
