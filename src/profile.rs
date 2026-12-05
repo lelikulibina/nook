@@ -611,8 +611,8 @@ impl Profile {
                         && limit.bytes().all(|byte| byte.is_ascii_digit())
                         && limit.parse::<u64>().is_ok())
             };
-            let valid = memlock.split_once(":").is_some_and(|(soft, hard)| {
-                !hard.contains(":") && valid_limit(soft) && valid_limit(hard)
+            let valid = memlock.split_once(':').is_some_and(|(soft, hard)| {
+                !hard.contains(':') && valid_limit(soft) && valid_limit(hard)
             });
             if !valid {
                 return Err(self.invalid(
