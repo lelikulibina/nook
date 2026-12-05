@@ -98,11 +98,13 @@ fn rejects_invalid_devices_and_environment_names() {
         assert_rejected(&text, Scope::Global, "некорректное имя переменной окружения");
     }
 
-    assert_rejected(
+    let no_network = profile::parse(
         &minimal_with_top_level("devices = [\"/dev/kvm\"]\n"),
         Scope::Global,
-        "устройства несовместимы с network none",
-    );
+    )
+    .unwrap();
+    assert_eq!(no_network.network.mode, NetworkMode::None);
+    assert_eq!(no_network.devices, ["/dev/kvm".to_owned()]);
 }
 
 #[test]
