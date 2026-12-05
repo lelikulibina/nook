@@ -18,6 +18,7 @@
 //!
 //! Формат и примеры: `docs/profiles.md`, `examples/profiles/`.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -313,6 +314,12 @@ pub struct Profile {
     /// Монтирования tmpfs.
     #[serde(default)]
     pub tmpfs: Vec<Tmpfs>,
+    /// Устройства хоста, пробрасываемые через повторяющиеся аргументы `--device`.
+    #[serde(default)]
+    pub devices: Vec<String>,
+    /// Переменные окружения контейнера; порядок аргументов детерминирован.
+    #[serde(default)]
+    pub environments: BTreeMap<String, String>,
     /// Параметры безопасности.
     #[serde(default)]
     pub security: Security,
@@ -407,7 +414,8 @@ pub struct Security {
     /// Корневая ФС только для чтения.
     pub read_only_rootfs: bool,
     /// Режим user namespace: `keep-id`, `auto`, `nomap` или `private`.
-    pub userns: String,
+    /// Если не задан, Podman использует собственное поведение по умолчанию.
+    pub userns: Option<String>,
     /// `default` или абсолютный путь к профилю seccomp.
     pub seccomp: String,
 }
@@ -419,7 +427,7 @@ impl Default for Security {
             cap_add: Vec::new(),
             no_new_privileges: true,
             read_only_rootfs: false,
-            userns: "keep-id".to_owned(),
+            userns: None,
             seccomp: "default".to_owned(),
         }
     }
@@ -532,6 +540,7 @@ impl Profile {
         self.validate_basics()?;
         self.validate_resources_and_mounts()?;
         self.validate_security()?;
+        self.validate_devices_and_environments()?;
         network::validate(&self.network, scope).map_err(|reason| self.invalid(reason))
     }
 
@@ -624,6 +633,42 @@ impl Profile {
         Ok(())
     }
 
+    fn validate_devices_and_environments(&self) -> Result<()> {
+        for device in &self.devices {
+            let Some(relative) = device.strip_prefix("/dev/") else {
+                return Err(self.invalid(format!(
+                    "devices: путь `{device}` должен находиться внутри /dev"
+                )));
+            };
+            if relative.is_empty()
+                || device.chars().any(|c| c.is_control() || c == ':' || c == ',')
+                || relative
+                    .split('/')
+                    .any(|part| part.is_empty() || part == "." || part == "..")
+            {
+                return Err(self.invalid(format!(
+                    "devices: недопустимый путь `{device}` (ожидается нормализованный путь внутри /dev без :, , и управляющих символов)"
+                )));
+            }
+        }
+
+        for (key, value) in &self.environments {
+            let mut bytes = key.bytes();
+            let first_valid = bytes.next().is_some_and(|b| {
+                b.is_ascii_alphabetic() || b == b'_'
+            });
+            if !first_valid
+                || !bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                || value.contains('\0')
+            {
+                return Err(self.invalid(format!(
+                    "environments: недопустимая переменная `{key}`; имя должно соответствовать [A-Za-z_][A-Za-z0-9_]*, значение не должно содержать NUL"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn validate_security(&self) -> Result<()> {
         let sec = &self.security;
         for cap in sec.cap_drop.iter().chain(&sec.cap_add) {
@@ -637,11 +682,12 @@ impl Profile {
                 )));
             }
         }
-        if !["keep-id", "auto", "nomap", "private"].contains(&sec.userns.as_str()) {
-            return Err(self.invalid(format!(
-                "security.userns `{}` не поддерживается (keep-id, auto, nomap, private)",
-                sec.userns
-            )));
+        if let Some(userns) = sec.userns.as_deref() {
+            if !["keep-id", "auto", "nomap", "private"].contains(&userns) {
+                return Err(self.invalid(format!(
+                    "security.userns `{userns}` не поддерживается (keep-id, auto, nomap, private)"
+                )));
+            }
         }
         let seccomp_ok = sec.seccomp == "default"
             || (Path::new(&sec.seccomp).is_absolute() && !sec.seccomp.contains(['\0', ',']));
