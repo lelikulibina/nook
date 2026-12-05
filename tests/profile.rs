@@ -86,21 +86,40 @@ fn parses_devices_and_environment_variables() {
     );
     let p = profile::parse(text, Scope::Global).unwrap();
 
-    assert_eq!(p.devices, ["/dev/kvm".to_owned(), "/dev/dri/renderD128".to_owned()]);
-    assert_eq!(p.environments.get("RUST_LOG").map(String::as_str), Some("debug"));
-    assert_eq!(p.environments.get("CARGO_HOME").map(String::as_str), Some("/cache/cargo"));
+    assert_eq!(
+        p.devices,
+        ["/dev/kvm".to_owned(), "/dev/dri/renderD128".to_owned()]
+    );
+    assert_eq!(
+        p.environments.get("RUST_LOG").map(String::as_str),
+        Some("debug")
+    );
+    assert_eq!(
+        p.environments.get("CARGO_HOME").map(String::as_str),
+        Some("/cache/cargo")
+    );
 }
 
 #[test]
 fn rejects_invalid_devices_and_environment_names() {
-    for device in ["/dev", "/dev/../etc/passwd", "/dev//kvm", "/dev/kvm:container", "/etc/passwd"] {
+    for device in [
+        "/dev",
+        "/dev/../etc/passwd",
+        "/dev//kvm",
+        "/dev/kvm:container",
+        "/etc/passwd",
+    ] {
         let text = minimal_with_top_level(&format!("devices = [{device:?}]\n"));
         assert_rejected(&text, Scope::Global, "некорректный путь устройства");
     }
 
     for key in ["", "BAD-KEY", "1INVALID", "HAS SPACE"] {
         let text = minimal(&format!("[environments]\n{key:?} = \"value\"\n"));
-        assert_rejected(&text, Scope::Global, "некорректное имя переменной окружения");
+        assert_rejected(
+            &text,
+            Scope::Global,
+            "некорректное имя переменной окружения",
+        );
     }
 
     let no_network = profile::parse(
