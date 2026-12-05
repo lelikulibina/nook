@@ -299,6 +299,9 @@ pub struct Profile {
     /// Журнал контейнера.
     #[serde(default)]
     pub logs: Logs,
+    /// Тайм-аут остановки контейнера в секундах (`--stop-timeout`).
+    #[serde(default)]
+    pub stop_timeout: Option<u32>,
     /// Замена `ENTRYPOINT` образа (один исполняемый путь).
     pub entrypoint: Option<String>,
     /// Аргументы после образа (иначе `CMD` образа).
@@ -339,6 +342,12 @@ pub struct Resources {
     pub cpus: Option<f64>,
     /// Лимит числа процессов.
     pub pids_limit: Option<u32>,
+    /// Мягкий и жёсткий лимиты заблокированной памяти (`--ulimit memlock`).
+    #[serde(default)]
+    pub memlock: Option<String>,
+    /// Размер `/dev/shm` (`--shm-size`).
+    #[serde(default)]
+    pub shm_size: Option<ByteSize>,
 }
 
 /// Настройки сети.
@@ -594,6 +603,15 @@ impl Profile {
         }
         if self.resources.pids_limit == Some(0) {
             return Err(self.invalid("resources.pids_limit должен быть больше нуля"));
+        }
+        if let Some(memlock) = &self.resources.memlock {
+            let valid_limit = |limit: &str| limit == "-1" || (!limit.is_empty() && limit.bytes().all(|b| b.is_ascii_digit()));
+            let valid = memlock
+                .split_once(":")
+                .is_some_and(|(soft, hard)| !hard.contains(":") && valid_limit(soft) && valid_limit(hard));
+            if !valid {
+                return Err(self.invalid("resources.memlock должен иметь формат SOFT:HARD, где каждый лимит — неотрицательное целое число или -1"));
+            }
         }
 
         // В krun tmpfs занимает RAM гостя, поэтому сумма должна помещаться в память.

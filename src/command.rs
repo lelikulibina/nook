@@ -92,6 +92,16 @@ pub fn build_run_args(profile: &Profile, roots: &Roots) -> Result<Vec<OsString>>
     if let Some(pids) = profile.resources.pids_limit {
         args.push(format!("--pids-limit={pids}").into());
     }
+    if let Some(memlock) = &profile.resources.memlock {
+        args.push("--ulimit".into());
+        args.push(format!("memlock={memlock}").into());
+    }
+    if let Some(shm_size) = profile.resources.shm_size {
+        args.push(format!("--shm-size={}", shm_size.bytes()).into());
+    }
+    if let Some(stop_timeout) = profile.stop_timeout {
+        args.push(format!("--stop-timeout={stop_timeout}").into());
+    }
 
     if profile.interactive {
         args.push("--interactive".into());

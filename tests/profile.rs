@@ -75,6 +75,27 @@ fn defaults_are_safe() {
 }
 
 #[test]
+fn parses_optional_memlock_shm_size_and_stop_timeout() {
+    let text = minimal_with_top_level("stop_timeout = 45\n").replace(
+        "memory = \"4g\"",
+        "memory = \"4g\"\nmemlock = \"65536:131072\"\nshm_size = \"768m\""
+    );
+    let p = profile::parse(&text, Scope::Global).unwrap();
+
+    assert_eq!(p.resources.memlock.as_deref(), Some("65536:131072"));
+    assert_eq!(p.resources.shm_size.map(profile::ByteSize::bytes), Some(768 << 20));
+    assert_eq!(p.stop_timeout, Some(45));
+}
+
+#[test]
+fn rejects_invalid_memlock_limits() {
+    for value in ["-1", "1:", ":1", "1:2:3", "1:-2", "abc:123", "1 2:3"] {
+        let text = minimal(&format!("memlock = {value:?}\n"));
+        assert_rejected(&text, Scope::Global, "некорректный memlock");
+    }
+}
+
+#[test]
 fn parses_devices_and_environment_variables() {
     let text = concat!(
         "name = \"app\"\n",
